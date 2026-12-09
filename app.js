@@ -28,7 +28,7 @@
     },
     {
       id: 'e21', stage: 1, no: '연습 2-1', title: '한 박씩 번갈아', type: 'rhythm',
-      guide: '따안 – 쉼 – 따안 – 쉼. 쉼표에서도 발은 계속 박을 밟습니다.',
+      guide: '따 안 – 쉼 – 따 안 – 쉼. 쉼표에서도 발은 계속 박을 밟습니다.',
       measures: [[1, 0, 1, 0], [1, 0, 1, 0]], tip: ''
     },
     {
@@ -75,7 +75,20 @@
   var SOLFA = { C: '도', D: '레', E: '미', F: '파', G: '솔', A: '라', B: '시' };
   var DIAT = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
   var MIDI0 = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  var G_TONE = 67; // 색소폰 솔(G4)
+  var G_TONE = 67; // 색소폰 솔(G4) — 기보음
+
+  /* ── 악기 — 악보는 기보음 그대로, 소리는 실음(콘서트 피치) ── */
+  var INSTS = [
+    { id: 'soprano', name: '소프라노', key: 'B♭', tr: 2, read: '장2도 아래' },
+    { id: 'alto', name: '알토', key: 'E♭', tr: 9, read: '장6도 아래' },
+    { id: 'tenor', name: '테너', key: 'B♭', tr: 14, read: '장9도 아래' },
+    { id: 'baritone', name: '바리톤', key: 'E♭', tr: 21, read: '장13도 아래' }
+  ];
+  var INST_BY_ID = {};
+  INSTS.forEach(function (i) { INST_BY_ID[i.id] = i; });
+  function curInst() { return INST_BY_ID[state.inst] || INST_BY_ID.alto; }
+  function transOf() { return curInst().tr; }
+  function soundMidi(notated) { return notated - transOf(); }
 
   function midiOf(name) {
     var m = /^([A-G])(-?\d)$/.exec(name);
@@ -105,7 +118,9 @@
 
   /* ─────────── 2. 저장 ─────────── */
   var SKEY = 'rhythmbook1.v1';
-  var state = { bpm: 60, metro: true, checks: {}, pos: 0 };
+  var state = { bpm: 60, metro: true, repeat: 'off', inst: 'alto', checks: {}, pos: 0 };
+
+  var REPEAT_MODES = ['off', 'together', 'alternate'];
 
   function load() {
     try {
@@ -114,6 +129,9 @@
       var o = JSON.parse(raw) || {};
       if (o.bpm === 60 || o.bpm === 72) state.bpm = o.bpm;
       if (typeof o.metro === 'boolean') state.metro = o.metro;
+      if (typeof o.repeat === 'string' && REPEAT_MODES.indexOf(o.repeat) >= 0) state.repeat = o.repeat;
+      else if (typeof o.repeat === 'boolean') state.repeat = o.repeat ? 'together' : 'off';
+      if (typeof o.inst === 'string' && INST_BY_ID[o.inst]) state.inst = o.inst;
       if (o.checks && typeof o.checks === 'object') state.checks = o.checks;
       if (typeof o.pos === 'number' && o.pos >= 0 && o.pos <= EXERCISES.length) state.pos = o.pos;
     } catch (e) { /* 무시 */ }
@@ -175,7 +193,7 @@
         g += '<text class="bnum' + (b.kind === 'r' ? ' rest-t' : '') + '" x="' + cx + '" y="' + (line + 40) + '" font-size="21">' +
           (b.kind === 'r' ? '(' + b.num + ')' : b.num) + '</text>';
         if (b.kind === 'n') {
-          g += '<text class="lyr" x="' + cx + '" y="' + (line + 76) + '" font-size="23.5"><tspan>따</tspan><tspan class="soft" dx="1.5">안</tspan></text>';
+          g += '<text class="lyr" x="' + cx + '" y="' + (line + 76) + '" font-size="23.5"><tspan>따</tspan><tspan class="soft" dx="1">&#160;안</tspan></text>';
         } else {
           g += '<text class="lyr rest-t" x="' + cx + '" y="' + (line + 76) + '" font-size="23.5">쉼</text>';
         }
@@ -262,7 +280,8 @@
   /* ─────────── 5. 오디오 ─────────── */
   var A = {
     ctx: null, master: null, playing: false, raf: 0, sched: [],
-    t0: 0, step: 1, ex: null, lastIdx: -999, srcs: [], nodes: [], total: 0, countIn: 4
+    t0: 0, step: 1, ex: null, lastIdx: -999, srcs: [], nodes: [], total: 0, countIn: 4,
+    schedEnd: 0, cycles: 0
   };
 
   function ensureCtx() {
@@ -327,13 +346,25 @@
     A.nodes.push(g); A.srcs.push(o);
   }
 
-  /* 색소폰 느낌의 톤 (배음 5개 + 약한 비브라토) */
+  /* 색소폰 느낌의 톤 (배음 + 약한 비브라토)
+     — 테너·바리톤의 낮은 실음도 휴대폰 스피커에서 들리도록 저역은 배음을 더 넣는다 */
   function toneAt(midi, t, dur) {
     var ctx = A.ctx;
     var f = 440 * Math.pow(2, (midi - 69) / 12);
+    var parts, peak;
+    if (midi < 50) {          /* 바리톤 저역 (E♭2~B♭3 부근) */
+      parts = [[1, 0.40], [2, 0.50], [3, 0.40], [4, 0.28], [5, 0.18], [6, 0.12], [7, 0.08], [8, 0.05]];
+      peak = 0.40;
+    } else if (midi < 58) {   /* 테너·알토 저역 */
+      parts = [[1, 0.52], [2, 0.40], [3, 0.26], [4, 0.16], [5, 0.10], [6, 0.06], [7, 0.035]];
+      peak = 0.36;
+    } else {
+      parts = [[1, 0.62], [2, 0.26], [3, 0.13], [4, 0.07], [5, 0.035]];
+      peak = 0.34;
+    }
     var g = ctx.createGain();
     var lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = Math.min(4200, f * 5 + 900); lp.Q.value = 0.5;
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(5200, f * 9 + 700); lp.Q.value = 0.5;
     g.connect(lp); lp.connect(A.master);
 
     var lfo = ctx.createOscillator();
@@ -343,7 +374,6 @@
     lfo.start(t); lfo.stop(t + dur + 0.15);
     A.srcs.push(lfo);
 
-    var parts = [[1, 0.62], [2, 0.26], [3, 0.13], [4, 0.07], [5, 0.035]];
     parts.forEach(function (p) {
       var o = ctx.createOscillator();
       o.type = 'sine';
@@ -355,7 +385,7 @@
       A.srcs.push(o);
     });
 
-    var peak = 0.34, sus = 0.24, end = t + dur;
+    var sus = peak * 0.72, end = t + dur;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + 0.028);
     g.gain.exponentialRampToValueAtTime(sus, t + Math.min(0.18, dur * 0.45));
@@ -370,6 +400,31 @@
     A.srcs = []; A.nodes = [];
   }
 
+  /* 한 마디(연습) 한 바퀴를 예약한다 — 반복이 켜져 있으면 바퀴마다 이어서 부른다.
+     교대 모드의 짜수 바퀴는 악기 소리를 빼고 메트로놈만 울린다(혼자 부는 차례). */
+  function scheduleCycle(startT) {
+    var ex = A.ex, step = A.step, n = ex.beats.length, i, b, t, m;
+    var num = A.cycles + 1;                                   /* 1부터 세는 바퀴 */
+    var silent = (state.repeat === 'alternate') && (num % 2 === 0);
+    var metroOn = silent ? true : state.metro;
+    for (i = 0; i < n; i++) {
+      b = ex.beats[i];
+      t = startT + i * step;
+      m = null;
+      if (b.kind === 'n' && !silent) {
+        m = soundMidi(b.midi == null ? G_TONE : b.midi);
+        toneAt(m, t, step * 0.96);
+      } else if (b.kind === 'n') {
+        m = soundMidi(b.midi == null ? G_TONE : b.midi); /* 눈으로만 확인하는 실음 */
+      }
+      if (metroOn) clickAt(t, i % 4 === 0);
+      A.sched.push({ i: i, t: t, m: m, c: num });
+    }
+    A.schedEnd = startT + n * step;
+    A.cycles = num;
+    A.total = A.schedEnd;
+  }
+
   function startPlay(ex) {
     var ctx = unlockAudio();
     if (!ctx) { setStatus('이 브라우저에서는 소리를 낼 수 없습니다'); return; }
@@ -378,6 +433,7 @@
     A.step = 60 / state.bpm;
     A.lastIdx = -999;
     A.sched = [];
+    A.cycles = 0;
     var lead = 0.22;
     var t0 = ctx.currentTime + lead;
     A.t0 = t0;
@@ -387,15 +443,11 @@
       A.sched.push({ i: k - A.countIn, t: tc });
       clickAt(tc, k === 0);
     }
-    ex.beats.forEach(function (b, i) {
-      var t = t0 + (A.countIn + i) * A.step;
-      A.sched.push({ i: i, t: t });
-      if (state.metro) clickAt(t, i % 4 === 0);
-      if (b.kind === 'n') toneAt(b.midi == null ? G_TONE : b.midi, t, A.step * 0.96);
-    });
-    A.total = t0 + (A.countIn + ex.beats.length) * A.step;
+    A.schedEnd = t0 + A.countIn * A.step;
+    scheduleCycle(A.schedEnd);
     A.playing = true;
     paintPlay(true);
+    paintCycle(state.repeat !== 'off', 1);
     tick();
   }
 
@@ -406,6 +458,7 @@
     paintHighlight(-1);
     setLamp(-1);
     paintPlay(false);
+    paintCycle(false, 1);
     if (!quiet) setStatus('멈췄습니다. 다시 들으려면 ▶');
   }
 
@@ -413,22 +466,33 @@
     if (!A.playing) return;
     var ctx = A.ctx;
     var now = ctx.currentTime;
-    if (now >= A.total - 0.02) {
+
+    /* 반복: 다음 바퀴를 미리 예약해 소리가 끊기지 않게 한다 */
+    if (state.repeat !== 'off') {
+      var guard = 0;
+      while (A.schedEnd - now < 0.5 && guard++ < 8) scheduleCycle(A.schedEnd);
+    }
+
+    if (now >= A.schedEnd - 0.02) {
       A.playing = false;
       if (A.raf) { cancelAnimationFrame(A.raf); A.raf = 0; }
       clearAudio();
       paintHighlight(-1);
       setLamp(-1);
       paintPlay(false);
+      paintCycle(false, 1);
       setStatus('끝! 다시 들으려면 ▶ · 다음 연습은 아래 <b>다음 ▶</b>');
       return;
     }
-    var rel = now - A.t0;
-    var idx = Math.floor(rel / A.step) - A.countIn;
+
+    var n = A.ex.beats.length;
+    var g = Math.floor((now - A.t0) / A.step) - A.countIn;
+    var idx = (g >= 0 && state.repeat !== 'off') ? (g % n) : g;
     if (idx !== A.lastIdx) {
       A.lastIdx = idx;
       paintHighlight(idx);
     }
+    if (state.repeat !== 'off') paintCycle(true, Math.floor(Math.max(0, g) / n) + 1);
     A.raf = requestAnimationFrame(tick);
   }
 
@@ -436,9 +500,10 @@
   var el = {};
   ['cover', 'practice', 'coverStart', 'toCover', 'progress', 'posNow', 'posAll', 'stages', 'card',
     'stageBadge', 'exNo', 'exTitle', 'exGuide', 'checks', 'status', 'statusTxt', 'scoreWrap',
-    'exTip', 'playBtn', 'pbIco', 'pbTxt', 'bpmSeg', 'metroBtn', 'prevBtn', 'nextBtn', 'dots',
+    'exTip', 'playBtn', 'pbIco', 'pbTxt', 'bpmSeg', 'metroBtn', 'repBtn', 'prevBtn', 'nextBtn', 'dots',
     'doneCard', 'doneNum', 'againBtn', 'doneCover', 'sheet', 'sheetClose', 'sheetOk', 'openGuide',
-    'lamps', 'mascot'
+    'lamps', 'mascot', 'instChip', 'instChipTxt', 'coverInst', 'instSheet', 'instList', 'instClose', 'instOk',
+    'repIco', 'repLbl', 'cycleBadge'
   ].forEach(function (id) { el[id] = document.getElementById(id); });
 
   var TOTAL = EXERCISES.length + 1; // 마지막은 완료 화면
@@ -542,6 +607,7 @@
     setLamp(-1);
     score = buildScore(ex);
     el.scoreWrap.innerHTML = score.svg;
+    if (el.cycleBadge) el.scoreWrap.appendChild(el.cycleBadge);
     idleStatus(ex);
     paintPlay(false);
     paintStages();
@@ -564,6 +630,68 @@
     el.pbTxt.textContent = on ? '멈춤' : '리듬 듣기';
     el.playBtn.setAttribute('aria-label', on ? '멈춤' : '리듬 듣기');
     el.playBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  function paintRepeat() {
+    var m = state.repeat;
+    el.repBtn.setAttribute('data-mode', m);
+    el.repBtn.setAttribute('aria-pressed', m === 'off' ? 'false' : 'true');
+    el.repBtn.setAttribute('aria-label',
+      '반복: ' + (m === 'off' ? '끔' : (m === 'together' ? '같이 반복' : '교대 반복')) + ' — 누르면 바뀝니다');
+    el.repIco.textContent = m === 'alternate' ? '🥁' : (m === 'together' ? '🎵' : '🔁');
+    el.repLbl.textContent = m === 'alternate' ? '교대' : (m === 'together' ? '같이' : '반복');
+  }
+
+  /* 지금 몇 번째 바퀴인지 알려 주는 배지 (교대 모드의 짜수 바퀴는 '혼자 불어 보기') */
+  function paintCycle(show, num) {
+    var b = el.cycleBadge;
+    if (!b) return;
+    if (!show || state.repeat === 'off') { b.hidden = true; return; }
+    var solo = (state.repeat === 'alternate') && (num % 2 === 0);
+    b.hidden = false;
+    b.className = 'cycle-badge' + (solo ? ' solo' : '');
+    b.textContent = solo ? '🥁 메트로놈만 · 혼자 불어 보기' : '🎵 소리 + 박자';
+  }
+
+  function paintInst() {
+    var it = curInst();
+    el.instChipTxt.textContent = it.name + ' ' + it.key;
+    el.instChip.setAttribute('aria-label', '악기 바꾸기 — 지금 ' + it.name + ' ' + it.key);
+    if (el.coverInst) {
+      $$('button[data-inst]', el.coverInst).forEach(function (b) {
+        var on = b.getAttribute('data-inst') === it.id;
+        b.className = on ? 'on' : '';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var d = INST_BY_ID[b.getAttribute('data-inst')];
+        if (d) b.title = d.name + ' ' + d.key;
+      });
+    }
+    if (el.instList) {
+      $$('button[data-inst]', el.instList).forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-inst') === it.id ? 'true' : 'false');
+      });
+    }
+  }
+
+  function renderInstList() {
+    if (!el.instList) return;
+    el.instList.innerHTML = INSTS.map(function (i) {
+      return '<li><button type="button" data-inst="' + i.id + '" aria-pressed="false">' +
+        '<span class="il-name">' + i.name + '</span>' +
+        '<span class="il-key">' + i.key + '</span>' +
+        '<span class="il-sub">' + i.read + '</span>' +
+        '<span class="il-check" aria-hidden="true">✓</span>' +
+        '</button></li>';
+    }).join('');
+  }
+
+  function setInst(id) {
+    if (!INST_BY_ID[id]) return;
+    if (state.inst === id) { paintInst(); return; }
+    state.inst = id;
+    save();
+    paintInst();
+    if (A.playing) { var ex = A.ex; stopPlay(true); startPlay(ex); }
   }
 
   function setLamp(n) {
@@ -616,7 +744,7 @@
     var ex = EXERCISES[state.pos];
     var b = ex.beats[idx];
     if (!b) return;
-    var what = b.kind === 'r' ? '쉼' : (ex.type === 'melody' ? b.solfa : '따안');
+    var what = b.kind === 'r' ? '쉼' : (ex.type === 'melody' ? b.solfa : '따 안');
     setStatus('마디 <span class="cnt">' + (b.meas + 1) + '</span> · 박 <span class="cnt">' + b.num + '</span> · <b>' + what + '</b>');
   }
 
@@ -630,6 +758,16 @@
     el.sheet.hidden = true;
     document.body.classList.remove('sheet-open');
     el.openGuide.focus();
+  }
+  function openInst() {
+    el.instSheet.hidden = false;
+    document.body.classList.add('sheet-open');
+    el.instClose.focus();
+  }
+  function closeInst() {
+    el.instSheet.hidden = true;
+    document.body.classList.remove('sheet-open');
+    el.instChip.focus();
   }
 
   function bind() {
@@ -691,6 +829,28 @@
       if (wasPlaying) { stopPlay(true); startPlay(EXERCISES[state.pos]); }
     });
 
+    el.repBtn.addEventListener('click', function () {
+      var i = REPEAT_MODES.indexOf(state.repeat);
+      state.repeat = REPEAT_MODES[(i + 1) % REPEAT_MODES.length];
+      save();
+      paintRepeat();
+      if (state.repeat === 'off') paintCycle(false, 1);
+      if (!A.playing && state.pos < EXERCISES.length) idleStatus(EXERCISES[state.pos]);
+    });
+
+    el.instChip.addEventListener('click', openInst);
+    el.instClose.addEventListener('click', closeInst);
+    el.instOk.addEventListener('click', closeInst);
+    el.instSheet.addEventListener('click', function (e) { if (e.target === el.instSheet) closeInst(); });
+    el.instList.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-inst]');
+      if (b) setInst(b.getAttribute('data-inst'));
+    });
+    el.coverInst.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-inst]');
+      if (b) setInst(b.getAttribute('data-inst'));
+    });
+
     el.prevBtn.addEventListener('click', function () { go(state.pos - 1); });
     el.nextBtn.addEventListener('click', function () { go(state.pos + 1); });
 
@@ -719,6 +879,10 @@
         if (e.key === 'Escape') closeGuide();
         return;
       }
+      if (!el.instSheet.hidden) {
+        if (e.key === 'Escape') closeInst();
+        return;
+      }
       if (el.practice.hidden) return;
       if (e.key === 'ArrowLeft') { go(state.pos - 1); }
       else if (e.key === 'ArrowRight') { go(state.pos + 1); }
@@ -740,12 +904,15 @@
     ensureCtx(); /* 미리 만들어 두고, 첫 터치 때 resume */
     renderStages();
     renderDots();
+    renderInstList();
     bind();
     /* 설정 반영 */
     $$('button', el.bpmSeg).forEach(function (b) {
       b.className = parseInt(b.getAttribute('data-bpm'), 10) === state.bpm ? 'on' : '';
     });
     el.metroBtn.setAttribute('aria-pressed', state.metro ? 'true' : 'false');
+    paintRepeat();
+    paintInst();
     el.posAll.textContent = String(TOTAL);
   }
 
@@ -753,7 +920,8 @@
 
   /* 검수용 노출 */
   window.__rb = {
-    state: state, A: A, exercises: EXERCISES, stages: STAGES,
+    state: state, A: A, exercises: EXERCISES, stages: STAGES, insts: INSTS,
+    curInst: curInst, trans: transOf, soundMidi: soundMidi, setInst: setInst,
     start: function () { return startPlay(EXERCISES[state.pos]); },
     stop: function () { stopPlay(true); },
     go: go,

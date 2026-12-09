@@ -59,7 +59,7 @@ ol,ul{padding:0;list-style:none}
   letter-spacing:.14em;text-transform:uppercase;
 }
 .cover-title{
-  position:relative;font-size:2rem;line-height:1.1;font-weight:900;color:var(--cobalt-d);
+  position:relative;font-size:clamp(1.5rem,8.4vw,2rem);line-height:1.1;font-weight:900;color:var(--cobalt-d);
   letter-spacing:-.03em;
 }
 .ct-emoji{font-size:1.55rem;vertical-align:.05em}
@@ -75,6 +75,21 @@ ol,ul{padding:0;list-style:none}
   color:var(--cobalt-d);font-size:.72rem;font-weight:800;box-shadow:0 1px 0 #dbe9f9;
 }
 .cover-meta{position:relative;margin:.5rem 0 0;font-size:.74rem;color:var(--muted);font-weight:700}
+.cover-inst{
+  position:relative;width:100%;max-width:22rem;margin:.5rem 0 .6rem;
+  padding:.32rem .38rem .42rem;border-radius:.95rem;
+  background:rgba(255,255,255,.72);border:1.5px solid #cfe2f6;box-shadow:0 1px 0 #e6f1fc;
+}
+.ci-label{display:flex;align-items:center;justify-content:center;gap:.3rem;font-size:.72rem;font-weight:900;color:var(--cobalt-d)}
+.ci-label span{font-size:.6rem;font-weight:700;color:var(--muted);letter-spacing:0}
+.ci-btns{display:flex;gap:.28rem;margin-top:.24rem}
+.ci-btns button{
+  flex:1 1 0;min-width:0;min-height:2rem;border-radius:.7rem;border:1.5px solid #bcd9f7;
+  background:rgba(255,255,255,.88);color:var(--ink2);font-size:.68rem;font-weight:800;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 0 #dbe9f9;
+  transition:background .12s,border-color .12s,color .12s;
+}
+.ci-btns button.on{background:var(--cobalt);border-color:var(--cobalt);color:#fff;box-shadow:0 2px 0 var(--cobalt-d)}
 .cover-start{
   position:relative;display:flex;align-items:center;justify-content:center;gap:.4rem;
   width:100%;max-width:19rem;min-height:3.5rem;margin-top:auto;
@@ -107,14 +122,16 @@ ol,ul{padding:0;list-style:none}
   height:100dvh;display:flex;flex-direction:column;
   padding:max(.2rem,env(safe-area-inset-top)) .55rem max(.3rem,env(safe-area-inset-bottom));
 }
-.topbar{display:flex;align-items:center;gap:.3rem;flex:0 0 auto;padding:.15rem 0 .3rem}
+.topbar{display:flex;align-items:center;gap:.22rem;flex:0 0 auto;padding:.15rem 0 .3rem}
 .tb-btn{
   display:inline-flex;align-items:center;gap:.2rem;min-height:2.35rem;padding:0 .6rem;
   border-radius:999px;background:#fff;border:1.5px solid var(--line);
   color:var(--cobalt-d);font-size:.8rem;font-weight:800;box-shadow:0 1px 2px rgba(20,60,120,.06);
 }
 .tb-btn span{font-size:.75rem}
-.tb-progress{flex:1 1 auto;text-align:center;font-size:.92rem;font-weight:800;color:var(--cobalt-d);white-space:nowrap}
+.tb-inst{padding:0 .45rem;font-size:.74rem;color:var(--cobalt-d);background:#fff;border-color:#a8c8f2}
+.tb-inst span{font-size:.74rem}
+.tb-progress{flex:1 1 auto;text-align:center;font-size:.9rem;font-weight:800;color:var(--cobalt-d);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tp-lesson{color:var(--cobalt)}
 .tb-progress b{color:var(--orange-t);font-size:1.05rem}
 
@@ -170,6 +187,7 @@ ol,ul{padding:0;list-style:none}
 .status .cnt{color:var(--cobalt)}
 
 .score-wrap{
+  position:relative;
   flex:1 1 auto;min-height:120px;display:flex;align-items:center;justify-content:center;
   background:linear-gradient(#fbfdff,#f1f8ff);border-radius:.85rem;
   border:1.5px solid #eaf3ff;padding:.1rem;overflow:hidden;
@@ -200,6 +218,24 @@ ol,ul{padding:0;list-style:none}
 }
 
 .controls{flex:0 0 auto;display:flex;flex-direction:column;gap:.3rem}
+.play-row{display:flex;gap:.3rem;align-items:stretch}
+.play-row .play-btn{flex:1 1 auto;min-width:0}
+.rep-btn{
+  flex:0 0 auto;width:3.15rem;border-radius:1.05rem;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.02rem;
+  background:linear-gradient(#f9fcff,#eaf3ff);border:1.5px solid var(--line);color:var(--ink2);
+  font-size:.6rem;font-weight:900;line-height:1.05;box-shadow:inset 0 1px 2px rgba(31,95,216,.07);
+  transition:background .12s,border-color .12s,color .12s;
+}
+.rep-btn .ri{font-size:1.05rem;line-height:1}
+.rep-btn[data-mode="together"]{
+  background:linear-gradient(#dcebff,#b9d7ff);border-color:#8fbcf2;color:var(--cobalt-d);
+  box-shadow:0 3px 0 #a8c8f2,inset 0 1px 0 rgba(255,255,255,.7);
+}
+.rep-btn[data-mode="alternate"]{
+  background:linear-gradient(#ffe5bd,#ffd08a);border-color:#eeb05a;color:#8a4a08;
+  box-shadow:0 3px 0 #d99a35,inset 0 1px 0 rgba(255,255,255,.6);
+}
 .play-btn{
   position:relative;min-height:3rem;border-radius:1.05rem;display:flex;align-items:center;justify-content:center;gap:.45rem;
   background:linear-gradient(#4a8bf7,#1f5fd8 62%,#1a54c0);color:#fff;font-size:1.02rem;font-weight:900;
@@ -305,7 +341,7 @@ ol,ul{padding:0;list-style:none}
 .g-key .num{font-size:.86rem;font-weight:900;color:var(--cobalt)}
 .g-key .amp{font-size:.95rem;color:var(--cobalt)}
 .g-key .tret{font-size:.74rem;font-weight:900;color:var(--muted)}
-.g-key .dda{font-size:.8rem;font-weight:900;color:var(--orange-t)}
+.g-key .dda{font-size:.8rem;font-weight:900;color:var(--orange-t);letter-spacing:.06em}
 .g-key .rest{font-size:.78rem;font-weight:900;color:var(--muted)}
 .rule{margin-top:.45rem;background:#f4f9ff;border-radius:.6rem;padding:.4rem .5rem}
 .rule-t{font-size:.8rem;font-weight:900;color:var(--cobalt-d);display:flex;align-items:center;gap:.35rem}
@@ -319,11 +355,29 @@ ol.rule-list li::before{
   background:var(--cobalt);color:#fff;font-size:.6rem;font-weight:900;display:flex;align-items:center;justify-content:center;
 }
 .rule-list li b{color:var(--ink)}
-.sheet-foot{flex:0 0 auto;padding:.5rem .8rem max(.6rem,env(safe-area-inset-bottom))}
-.sheet-ok{
+.sheet-foot{flex:0 0 auto;padding:.5rem .8rem max(.6rem,env(safe-area-inset-bottom))}.sheet-ok{
   width:100%;min-height:2.8rem;border-radius:.85rem;background:var(--cobalt);color:#fff;
   font-size:.95rem;font-weight:900;box-shadow:0 3px 0 var(--cobalt-d);
 }
+
+/* ───────── 악기 고르기 ───────── */
+.inst-lead{font-size:.76rem;color:var(--ink2);line-height:1.38;word-break:keep-all;margin-bottom:.4rem}
+.inst-lead b{color:var(--ink)}
+.inst-list{display:flex;flex-direction:column;gap:.3rem}
+.inst-list li{min-width:0}
+.inst-list button{
+  width:100%;display:flex;align-items:center;gap:.4rem;padding:.45rem .55rem;
+  border-radius:.7rem;border:1.5px solid var(--line);background:#f7fbff;color:var(--ink2);text-align:left;
+}
+.inst-list button[aria-pressed="true"]{background:var(--cobalt-l);border-color:#a8c8f2}
+.il-name{flex:0 0 auto;min-width:3.4rem;font-size:.88rem;font-weight:900;color:var(--cobalt-d);white-space:nowrap}
+.il-key{flex:0 0 auto;font-size:.68rem;font-weight:900;color:#fff;background:var(--cobalt);border-radius:999px;padding:.06rem .42rem;white-space:nowrap}
+.il-sub{margin-left:auto;font-size:.7rem;font-weight:700;color:var(--muted);white-space:nowrap}
+.inst-list button[aria-pressed="true"] .il-sub{color:var(--cobalt-d)}
+.il-check{flex:0 0 auto;width:1rem;font-size:.85rem;color:var(--cobalt);opacity:0}
+.inst-list button[aria-pressed="true"] .il-check{opacity:1}
+.inst-note{margin-top:.45rem;font-size:.7rem;color:var(--muted);line-height:1.35;word-break:keep-all}
+.inst-note b{color:var(--orange-t)}
 
 /* ───────── 악보 (SVG) ───────── */
 .score-wrap svg text{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif}
@@ -352,6 +406,25 @@ ol.rule-list li::before{
 .beat.on .lyr{fill:#8f3305}
 .beat.on .lyr .soft{fill:#c26a2c}
 .beat.on .lyr.rest-t{fill:#6b8299}
+
+/* ───────── 좁은 화면(320px) — 위쪽 단추는 아이콘만 ───────── */
+@media (max-width:340px){
+  .tb-btn{padding:0 .5rem}
+  .tb-btn .lbl{display:none}
+  .tb-inst{padding:0 .45rem}
+  .cover-inst{padding:.28rem .3rem .34rem}
+  .ci-btns{gap:.22rem}
+  .ci-btns button{font-size:.62rem;padding:0 .1rem}
+}
+
+/* 반복·교대 바퀴 표시 */
+.cycle-badge{
+  position:absolute;left:50%;top:.12rem;transform:translateX(-50%);z-index:2;
+  padding:.05rem .5rem;border-radius:999px;font-size:.66rem;font-weight:900;line-height:1.35;
+  background:rgba(255,255,255,.94);border:1.5px solid #bcd9f7;color:var(--cobalt-d);
+  box-shadow:0 1px 4px rgba(23,72,133,.14);white-space:nowrap;pointer-events:none;
+}
+.cycle-badge.solo{background:#fff4e4;border-color:#eeb05a;color:#8a4a08}
 
 /* ───────── 낮은 화면(짧은 세로) 압축 모드 ───────── */
 @media (max-height:720px){

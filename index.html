@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="박자에 원수갚기">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261209a">
 </head>
 <body>
 
@@ -80,6 +80,16 @@
   <p class="cover-chips"><span>1단계</span><span>2단계</span><span>응용 연주곡</span></p>
   <p class="cover-meta">연습 7개 · 한 화면에 하나씩 · 약 10분</p>
 
+  <div class="cover-inst">
+    <p class="ci-label">내 악기 <span>기보는 그대로, 소리는 실음으로</span></p>
+    <div class="ci-btns" id="coverInst" role="group" aria-label="연주하는 악기">
+      <button type="button" data-inst="soprano" aria-pressed="false">소프라노</button>
+      <button type="button" data-inst="alto" aria-pressed="true" class="on">알토</button>
+      <button type="button" data-inst="tenor" aria-pressed="false">테너</button>
+      <button type="button" data-inst="baritone" aria-pressed="false">바리톤</button>
+    </div>
+  </div>
+
   <button class="cover-start" id="coverStart"><span aria-hidden="true">🥁</span> 1과 연습 시작하기</button>
   <p class="cover-foot">로그인 없이 · 체크와 설정은 이 기기에만 저장됩니다</p>
 </section>
@@ -87,9 +97,10 @@
 <!-- ══════════════ 연습 화면 ══════════════ -->
 <section class="practice" id="practice" hidden>
   <header class="topbar">
-    <button class="tb-btn" id="toCover" type="button"><span aria-hidden="true">◀</span> 표지로</button>
+    <button class="tb-btn" id="toCover" type="button" aria-label="표지로"><span aria-hidden="true">◀</span><span class="lbl">표지로</span></button>
     <p class="tb-progress" id="progress"><span class="tp-lesson">1과</span> · <b id="posNow">1</b> / <span id="posAll">8</span></p>
-    <button class="tb-btn" id="openGuide" type="button"><span aria-hidden="true">📖</span> 읽는 법</button>
+    <button class="tb-btn tb-inst" id="instChip" type="button" aria-haspopup="dialog" aria-label="악기 바꾸기"><span id="instChipTxt">알토 E♭</span></button>
+    <button class="tb-btn" id="openGuide" type="button" aria-label="읽는 법"><span aria-hidden="true">📖</span><span class="lbl">읽는 법</span></button>
   </header>
 
   <nav class="stages" id="stages" aria-label="단계 선택"></nav>
@@ -124,7 +135,7 @@
 
       <p class="status" id="status"><span id="statusTxt">▶ 를 누르면 4박 예비 후 시작합니다</span></p>
 
-      <div class="score-wrap" id="scoreWrap"></div>
+      <div class="score-wrap" id="scoreWrap"><span class="cycle-badge" id="cycleBadge" hidden></span></div>
 
       <div class="lamps" id="lamps" aria-hidden="true">
         <i data-l="0">1</i><i data-l="1">2</i><i data-l="2">3</i><i data-l="3">4</i>
@@ -133,10 +144,16 @@
       <p class="ex-tip" id="exTip"></p>
 
       <div class="controls">
-        <button class="play-btn" id="playBtn" type="button" aria-label="리듬 듣기">
-          <span class="pb-ico" id="pbIco" aria-hidden="true">▶</span>
-          <span class="pb-txt" id="pbTxt">리듬 듣기</span>
-        </button>
+        <div class="play-row">
+          <button class="play-btn" id="playBtn" type="button" aria-label="리듬 듣기">
+            <span class="pb-ico" id="pbIco" aria-hidden="true">▶</span>
+            <span class="pb-txt" id="pbTxt">리듬 듣기</span>
+          </button>
+          <button class="rep-btn" id="repBtn" type="button" aria-pressed="false" data-mode="off" aria-label="반복: 끔 — 누르면 바뀝니다">
+            <span class="ri" id="repIco" aria-hidden="true">🔁</span>
+            <span class="rl" id="repLbl">반복</span>
+          </button>
+        </div>
         <div class="ctrl-row">
           <div class="seg" id="bpmSeg" role="group" aria-label="빠르기">
             <button type="button" data-bpm="60" class="on">♩=60</button>
@@ -156,9 +173,9 @@
         <p class="done-sub">한 박 익히기 · 4분음표 · 4분쉼표 <span class="done-tag">시범판</span></p>
       </div>
       <div class="done-body">
-        <p class="done-line">4분음표(따안)와 4분쉼표(쉼)로 한 박을 고르게 세는 법을 익혔습니다.<br>응용곡 「작은 별」, 「비야 비야 그쳐라」까지 불러 봤습니다.</p>
+        <p class="done-line">4분음표(따 안)와 4분쉼표(쉼)로 한 박을 고르게 세는 법을 익혔습니다.<br>응용곡 「작은 별」, 「비야 비야 그쳐라」까지 불러 봤습니다.</p>
         <ul class="done-learn">
-          <li><b>따안</b><span>4분음표</span></li>
+          <li><b>따 안</b><span>4분음표</span></li>
           <li><b>쉼</b><span>4분쉼표</span></li>
           <li><b>1·2·3·4</b><span>4/4박자</span></li>
         </ul>
@@ -230,7 +247,7 @@
       </div>
       <div class="g-row">
         <div class="g-key"><b class="dda">따 안</b></div>
-        <p class="g-txt"><b>소리를 내는 곳.</b> 4분음표는 따안, 2분음표는 따-아-안으로 길이만큼 읽고, 16분음표는 디로 읽습니다. 멜로디 곡에서는 계이름이 적힙니다.</p>
+        <p class="g-txt"><b>소리를 내는 곳.</b> 4분음표는 따 안, 2분음표는 따-아-안으로 길이만큼 읽고, 16분음표는 디로 읽습니다. 멜로디 곡에서는 계이름이 적힙니다.</p>
       </div>
       <div class="g-row">
         <div class="g-key"><b class="rest">(2) 쉼</b></div>
@@ -246,9 +263,17 @@
         </ol>
       </div>
       <div class="rule">
+        <p class="rule-t">🔁 반복과 교대</p>
+        <ul class="rule-list">
+          <li><b>반복(🎵 같이)</b> — 한 바퀴(두 마디)가 끝나면 처음부터 계속, 소리와 박자를 함께 냅니다.</li>
+          <li><b>교대(🥁 교대)</b> — 홀수 바퀴는 소리+박자(🎵), 짜수 바퀴는 <b>메트로놈만</b>(🥁) 나와 혼자 불어 봅니다.</li>
+          <li>버튼을 누를 때마다 <b>끔 → 같이 → 교대</b> 순서로 바뀝니다.</li>
+        </ul>
+      </div>
+      <div class="rule">
         <p class="rule-t">1과의 음표</p>
         <ul class="rule-list">
-          <li><b>4분음표 = 한 박</b> · 입으로는 <b>따안</b></li>
+          <li><b>4분음표 = 한 박</b> · 입으로는 <b>따 안</b></li>
           <li><b>4분쉼표 = 한 박 쉬기</b> · 소리는 멈추지만 박은 마음속으로 계속</li>
           <li><b>4/4박자</b> = 한 마디에 한 박 4개 → "하나 · 둘 · 셋 · 넷"</li>
         </ul>
@@ -260,6 +285,24 @@
   </div>
 </div>
 
-<script src="app.js"></script>
+<!-- ══════════════ 악기 고르기 ══════════════ -->
+<div class="sheet" id="instSheet" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="instTitle">
+    <div class="sheet-head">
+      <h2 id="instTitle">🎷 내 악기 고르기</h2>
+      <button class="sheet-close" id="instClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <p class="inst-lead">악보의 음과 계이름은 책 그대로 보여 주고, 소리는 고른 악기의 <b>실음(콘서트 피치)</b>으로 냅니다. 지금 부르는 악기를 고르세요.</p>
+      <ul class="inst-list" id="instList"></ul>
+      <p class="inst-note">기보의 <b>솔(G)</b>을 부르면 — 소프라노 파 · 알토 시♭ · 테너 파 · 바리톤 시♭ 소리가 납니다.</p>
+    </div>
+    <div class="sheet-foot">
+      <button class="sheet-ok" id="instOk" type="button">알겠습니다</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v=20261209a"></script>
 </body>
 </html>

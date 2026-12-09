@@ -140,6 +140,26 @@ def run():
                     pass
                 page.screenshot(path=f"{OUT}/{tag}-cover.png")
 
+                # 악기 선택 (표지) — 4종 · 기본 알토
+                inst0 = page.evaluate("""() => ({
+                  btns: [...document.querySelectorAll('#coverInst button')].map(b => b.textContent.trim()),
+                  on: [...document.querySelectorAll('#coverInst button.on')].map(b => b.getAttribute('data-inst')),
+                  chip: document.querySelector('#instChipTxt').textContent.trim(),
+                  tr: window.__rb.trans()
+                })""")
+                if inst0["btns"] != ["소프라노", "알토", "테너", "바리톤"]:
+                    fails.append(f"{tag} 표지 악기 버튼 {inst0['btns']}")
+                if inst0["on"] != ["alto"] or inst0["tr"] != 9 or inst0["chip"] != "알토 E♭":
+                    fails.append(f"{tag} 기본 악기 {inst0}")
+                page.click('#coverInst button[data-inst="baritone"]')
+                page.wait_for_timeout(140)
+                inst1 = page.evaluate("""() => ({
+                  on: [...document.querySelectorAll('#coverInst button.on')].map(b => b.getAttribute('data-inst')),
+                  chip: document.querySelector('#instChipTxt').textContent.trim(),
+                  inst: window.__rb.state.inst, tr: window.__rb.trans()})""")
+                if inst1["on"] != ["baritone"] or inst1["inst"] != "baritone" or inst1["tr"] != 21 or inst1["chip"] != "바리톤 E♭":
+                    fails.append(f"{tag} 악기 선택 {inst1}")
+
                 page.click("#coverStart")
                 page.wait_for_timeout(250)
                 for i in range(8):
@@ -148,6 +168,67 @@ def run():
                     check_fit(page, f"{tag} ex{i}")
                     if w == 360 and scale == 1.0:
                         page.screenshot(path=f"{OUT}/{tag}-ex{i}.png")
+
+                # 본 화면 악기 칩 → 고르기 시트
+                page.click("#instChip")
+                page.wait_for_timeout(260)
+                isheet = page.evaluate("""() => {
+                  const p = document.querySelector('#instSheet .sheet-panel');
+                  const r = p.getBoundingClientRect();
+                  return {bottom: Math.round(r.bottom), vh: window.innerHeight,
+                          opts: [...document.querySelectorAll('#instList button')].map(b => b.getAttribute('data-inst')),
+                          on: [...document.querySelectorAll('#instList button[aria-pressed="true"]')].map(b => b.getAttribute('data-inst'))};
+                }""")
+                if isheet["bottom"] > isheet["vh"] + 1:
+                    fails.append(f"{tag} 악기 시트가 화면 밖 {isheet}")
+                if isheet["opts"] != ["soprano", "alto", "tenor", "baritone"] or isheet["on"] != ["baritone"]:
+                    fails.append(f"{tag} 악기 시트 목록 {isheet}")
+                page.screenshot(path=f"{OUT}/{tag}-inst.png")
+                page.click('#instList button[data-inst="soprano"]')
+                page.wait_for_timeout(150)
+                page.click("#instOk")
+                page.wait_for_timeout(160)
+                chip2 = page.evaluate("""() => ({chip: document.querySelector('#instChipTxt').textContent.trim(),
+                    inst: window.__rb.state.inst, hidden: document.querySelector('#instSheet').hidden})""")
+                if chip2["chip"] != "소프라노 B♭" or chip2["inst"] != "soprano" or not chip2["hidden"]:
+                    fails.append(f"{tag} 악기 칩 변경 {chip2}")
+
+                # 반복·교대 — 끔 → 같이 → 교대 3단계 순환과 배지
+                page.evaluate("() => window.__rb.go(0)")
+                page.wait_for_timeout(200)
+                page.click("#repBtn")
+                page.wait_for_timeout(90)
+                m1 = page.evaluate("() => window.__rb.state.repeat")
+                page.click("#repBtn")
+                page.wait_for_timeout(90)
+                m2 = page.evaluate("""() => ({mode: window.__rb.state.repeat,
+                    lbl: document.querySelector('#repLbl').textContent.trim(),
+                    ico: document.querySelector('#repIco').textContent.trim(),
+                    dm: document.querySelector('#repBtn').getAttribute('data-mode')})""")
+                if m1 != "together" or m2["mode"] != "alternate" or m2["lbl"] != "교대" or m2["dm"] != "alternate":
+                    fails.append(f"{tag} 반복 3단계 {m1} {m2}")
+                page.click("#playBtn")
+                page.wait_for_timeout(900)
+                bg = page.evaluate("""() => { const b = document.querySelector('#cycleBadge');
+                    const r = b.getBoundingClientRect(), s = document.querySelector('.score-wrap').getBoundingClientRect();
+                    return {hidden: b.hidden, txt: b.textContent.trim(),
+                            left: Math.round(r.left), right: Math.round(r.right),
+                            sl: Math.round(s.left), sr: Math.round(s.right)}; }""")
+                if bg["hidden"] or not bg["txt"] or bg["left"] < bg["sl"] - 1 or bg["right"] > bg["sr"] + 1:
+                    fails.append(f"{tag} 교대 배지 {bg}")
+                solo_fit = page.evaluate("""() => { const b = document.querySelector('#cycleBadge');
+                    const old = b.textContent, oc = b.className;
+                    b.hidden = false; b.className = 'cycle-badge solo'; b.textContent = '🥁 메트로놈만 · 혼자 불어 보기';
+                    const r = b.getBoundingClientRect(), s = document.querySelector('.score-wrap').getBoundingClientRect();
+                    const out = {left: Math.round(r.left), right: Math.round(r.right), sl: Math.round(s.left), sr: Math.round(s.right)};
+                    b.textContent = old; b.className = oc; return out; }""")
+                if solo_fit["left"] < solo_fit["sl"] - 1 or solo_fit["right"] > solo_fit["sr"] + 1:
+                    fails.append(f"{tag} 혼자 배지 폭 넓이 초과 {solo_fit}")
+                page.screenshot(path=f"{OUT}/{tag}-alt.png")
+                page.click("#playBtn")
+                page.wait_for_timeout(220)
+                page.click("#repBtn")
+                page.wait_for_timeout(90)
 
                 # 읽는 법
                 page.click("#openGuide")
@@ -182,7 +263,8 @@ def run():
                   pos: window.__rb.state.pos,
                   checks: window.__rb.state.checks['e21'] || null,
                   pressed: [...document.querySelectorAll('.checks button')].map(b => b.getAttribute('aria-pressed')),
-                  bpm: window.__rb.state.bpm, metro: window.__rb.state.metro
+                  bpm: window.__rb.state.bpm, metro: window.__rb.state.metro,
+                  inst: window.__rb.state.inst
                 })""")
                 if not (st["checks"] and st["checks"].get("clap") and st["checks"].get("sax")):
                     fails.append(f"{tag} 체크 저장 실패 {st['checks']}")
@@ -190,12 +272,15 @@ def run():
                     fails.append(f"{tag} 위치 복원 실패 pos={st['pos']}")
                 if st["pressed"] != ["true", "false", "true"]:
                     fails.append(f"{tag} 체크 표시 {st['pressed']}")
+                if st["inst"] != "soprano":
+                    fails.append(f"{tag} 악기 저장 실패 inst={st['inst']}")
 
                 # 빨라기·메트로놈 설정 저장
                 page.evaluate("() => window.__rb.go(0)")
                 page.click('.seg button[data-bpm="72"]')
                 page.click("#metroBtn")
-                page.wait_for_timeout(120)
+                page.click("#repBtn")
+                page.wait_for_timeout(140)
                 page.reload(wait_until="networkidle")
                 page.wait_for_timeout(200)
                 page.click("#coverStart")
@@ -203,11 +288,16 @@ def run():
                 st2 = page.evaluate("""() => ({
                   bpm: window.__rb.state.bpm,
                   metro: window.__rb.state.metro,
+                  repeat: window.__rb.state.repeat,
                   segOn: document.querySelector('.seg button.on').getAttribute('data-bpm'),
-                  metroPressed: document.querySelector('#metroBtn').getAttribute('aria-pressed')
+                  metroPressed: document.querySelector('#metroBtn').getAttribute('aria-pressed'),
+                  repPressed: document.querySelector('#repBtn').getAttribute('aria-pressed'),
+                  repLabel: document.querySelector('#repBtn .rl').textContent.trim()
                 })""")
                 if st2["bpm"] != 72 or st2["metro"] is not False or st2["segOn"] != "72":
                     fails.append(f"{tag} 설정 저장 실패 {st2}")
+                if st2["repeat"] != "together" or st2["repPressed"] != "true" or st2["repLabel"] != "같이":
+                    fails.append(f"{tag} 반복 설정 저장 실패 {st2}")
 
                 # 단계 이동
                 page.click('.stages button[data-stage="2"]')
