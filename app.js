@@ -643,11 +643,18 @@
   }
 
   /* 지금 몇 번째 바퀴인지 알려 주는 배지 (교대 모드의 짜수 바퀴는 '혼자 불어 보기') */
+  var cycleShown = '';
   function paintCycle(show, num) {
     var b = el.cycleBadge;
     if (!b) return;
-    if (!show || state.repeat === 'off') { b.hidden = true; return; }
+    if (!show || state.repeat === 'off') {
+      if (!b.hidden) { b.hidden = true; cycleShown = ''; }
+      return;
+    }
     var solo = (state.repeat === 'alternate') && (num % 2 === 0);
+    var key = solo ? 'solo' : 'sound';
+    if (cycleShown === key && !b.hidden) return;
+    cycleShown = key;
     b.hidden = false;
     b.className = 'cycle-badge' + (solo ? ' solo' : '');
     b.textContent = solo ? '🥁 메트로놈만 · 혼자 불어 보기' : '🎵 소리 + 박자';
