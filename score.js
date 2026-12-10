@@ -1,0 +1,316 @@
+/* ══════════════════════════════════════════════════════════
+   박자에 원수갚기 · 악보 그리기
+   - 단선 리듬보 / 오선 멜로디 — 한 시스템 = 두 마디
+   - 4분·2분·온음·점4분·점2분·8분·점8분·16분, 셋잇단(8분·4분), 갖가지 쉼표
+   ══════════════════════════════════════════════════════════ */
+(function (global) {
+  'use strict';
+
+  var W = 360;
+  var VB = 360;
+  var REST_D = 'M2.6 -14.6L5 -10L-2.6 -4.4L5.2 0.6L-2.8 5.6L2.6 10.2C4.4 11.8 3.6 14.2 -0.8 14.8';
+  var CLEF = 'm12.049 3.5296c0.305 3.1263-2.019 5.6563-4.0772 7.7014-0.9349 0.897-0.155 0.148-0.6437 0.594-0.1022-0.479-0.2986-1.731-0.2802-2.11 0.1304-2.6939 2.3198-6.5875 4.2381-8.0236 0.309 0.5767 0.563 0.6231 0.763 1.8382zm0.651 16.142c-1.232-0.906-2.85-1.144-4.3336-0.885-0.1913-1.255-0.3827-2.51-0.574-3.764 2.3506-2.329 4.9066-5.0322 5.0406-8.5394 0.059-2.232-0.276-4.6714-1.678-6.4836-1.7004 0.12823-2.8995 2.156-3.8019 3.4165-1.4889 2.6705-1.1414 5.9169-0.57 8.7965-0.8094 0.952-1.9296 1.743-2.7274 2.734-2.3561 2.308-4.4085 5.43-4.0046 8.878 0.18332 3.334 2.5894 6.434 5.8702 7.227 1.2457 0.315 2.5639 0.346 3.8241 0.099 0.2199 2.25 1.0266 4.629 0.0925 6.813-0.7007 1.598-2.7875 3.004-4.3325 2.192-0.5994-0.316-0.1137-0.051-0.478-0.252 1.0698-0.257 1.9996-1.036 2.26-1.565 0.8378-1.464-0.3998-3.639-2.1554-3.358-2.262 0.046-3.1904 3.14-1.7356 4.685 1.3468 1.52 3.833 1.312 5.4301 0.318 1.8125-1.18 2.0395-3.544 1.8325-5.562-0.07-0.678-0.403-2.67-0.444-3.387 0.697-0.249 0.209-0.059 1.193-0.449 2.66-1.053 4.357-4.259 3.594-7.122-0.318-1.469-1.044-2.914-2.302-3.792zm0.561 5.757c0.214 1.991-1.053 4.321-3.079 4.96-0.136-0.795-0.172-1.011-0.2626-1.475-0.4822-2.46-0.744-4.987-1.116-7.481 1.6246-0.168 3.4576 0.543 4.0226 2.184 0.244 0.577 0.343 1.197 0.435 1.812zm-5.1486 5.196c-2.5441 0.141-4.9995-1.595-5.6343-4.081-0.749-2.153-0.5283-4.63 0.8207-6.504 1.1151-1.702 2.6065-3.105 4.0286-4.543 0.183 1.127 0.366 2.254 0.549 3.382-2.9906 0.782-5.0046 4.725-3.215 7.451 0.5324 0.764 1.9765 2.223 2.7655 1.634-1.102-0.683-2.0033-1.859-1.8095-3.227-0.0821-1.282 1.3699-2.911 2.6513-3.198 0.4384 2.869 0.9413 6.073 1.3797 8.943-0.5054 0.1-1.0211 0.143-1.536 0.143z';
+
+  var SOLFA = { C: '도', D: '레', E: '미', F: '파', G: '솔', A: '라', B: '시' };
+  var DIAT = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+  var LET = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+
+  function nameOf(step) {
+    var a = 30 + step;
+    return LET[((a % 7) + 7) % 7] + Math.floor(a / 7);
+  }
+  function solfaOf(step) { return SOLFA[nameOf(step)[0]]; }
+
+  /* 박자 숫자 (1 2 3 4 · & · 트 · 렛 · 이 · 아) */
+  function beatLabel(t, rest) {
+    var base = Math.floor(t + 1e-6);
+    var frac = +(t - base).toFixed(4);
+    var num;
+    if (Math.abs(frac) < 0.02) num = String(base + 1);
+    else if (Math.abs(frac - 0.25) < 0.02) num = '이';
+    else if (Math.abs(frac - 0.5) < 0.02) num = '&';
+    else if (Math.abs(frac - 0.75) < 0.02) num = '아';
+    else if (Math.abs(frac - 1 / 3) < 0.02) num = '트';
+    else if (Math.abs(frac - 2 / 3) < 0.02) num = '렛';
+    else num = String(base + 1);
+    return rest ? '(' + num + ')' : num;
+  }
+
+  /* 구음 (책의 읽는 법 그대로) */
+  function lyricOf(dur, rest, step) {
+    if (rest) {
+      if (dur >= 2) return '쉼';
+      if (dur >= 1) return '쉼';
+      if (dur >= 0.7) return '쉼-읏';
+      return '읏';
+    }
+    if (step != null) return solfaOf(step);
+    var d = Math.round(dur * 6) / 6;
+    if (Math.abs(d - 4) < 0.02) return '따-아-아-아-안';
+    if (Math.abs(d - 3) < 0.02) return '따-아-아-안';
+    if (Math.abs(d - 2) < 0.02) return '따-아-안';
+    if (Math.abs(d - 1.5) < 0.02) return '따-아-아';
+    if (Math.abs(d - 1) < 0.02) return '따 안';
+    if (Math.abs(d - 2 / 3) < 0.02) return '따';
+    if (Math.abs(d - 0.75) < 0.02) return '따-아 디';
+    if (Math.abs(d - 0.5) < 0.02) return '따';
+    if (Math.abs(d - 1 / 3) < 0.02) return '따';
+    if (Math.abs(d - 0.25) < 0.02) return '디';
+    return '따';
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* ── 음표 머리 ── */
+  function head(cx, cy, hollow, s) {
+    var rx = 1.06 * s, ry = 0.77 * s;
+    return '<ellipse class="nh' + (hollow ? ' hollow' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
+      '" rx="' + rx.toFixed(1) + '" ry="' + ry.toFixed(1) + '" transform="rotate(-18 ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
+  }
+
+  function stem(cx, cy, up, s, len) {
+    var x = cx + (up ? 0.95 * s : -0.95 * s);
+    var y2 = cy + (up ? -len : len);
+    return '<line class="stem" x1="' + x.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+  }
+
+  function flags(cx, cy, up, s, count) {
+    var x = cx + (up ? 0.95 * s : -0.95 * s);
+    var y = cy + (up ? -3.4 * s : 3.4 * s);
+    var out = '';
+    for (var i = 0; i < count; i++) {
+      var yy = y + (up ? i * 1.05 * s : -i * 1.05 * s);
+      out += '<path class="flag" d="M' + x.toFixed(1) + ' ' + yy.toFixed(1) +
+        ' c 2.2 ' + (up ? -1.9 : 1.9) + ' 4.4 ' + (up ? -0.4 : 0.4) + ' 5.0 ' + (up ? 2.4 : -2.4) + '" />';
+    }
+    return out;
+  }
+
+  function dot(cx, cy, s) {
+    return '<circle class="ndot" cx="' + (cx + 0.95 * s).toFixed(1) + '" cy="' + (cy - (cy % 1 === 0 ? 0.5 : 0)).toFixed(1) + '" r="' + (0.19 * s).toFixed(1) + '"/>';
+  }
+
+  /* ── 쉼표 ── */
+  function restGlyph(cx, cy, dur, s) {
+    var d = Math.round(dur * 12) / 12;
+    if (d >= 3.5) { /* 온쉼표 */
+      return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 1.1 * s).toFixed(1) +
+        '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>';
+    }
+    if (d >= 1.6) { /* 2분쉼표 */
+      return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 0.55 * s).toFixed(1) +
+        '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>';
+    }
+    if (d >= 0.9) { /* 4분쉼표 */
+      return '<path class="rest" d="' + REST_D + '" transform="translate(' + cx.toFixed(1) + ',' + (cy + 1.2 * s).toFixed(1) + ') scale(' + (s / 7.0 * 0.72).toFixed(3) + ')"/>';
+    }
+    /* 8분·16분쉼표: 갈고리 모양 */
+    var k = (s / 7.0) * 0.5;
+    var g = '<g transform="translate(' + cx.toFixed(1) + ',' + (cy - 0.2 * s).toFixed(1) + ') scale(' + k.toFixed(3) + ')">' +
+      '<path class="rest" d="M-1.6 -7.5 Q 2.6 -6.0 2.2 -2.2 Q 1.8 0.2 -0.4 2.0" />' +
+      '<circle class="ndot" cx="1.1" cy="-3.6" r="1.5"/>' +
+      (d < 0.4 ? '<circle class="ndot" cx="0.6" cy="0.2" r="1.4"/>' : '') + '</g>';
+    return g;
+  }
+
+  function band(x, y, w, h, rx) {
+    return '<rect class="band" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) +
+      '" height="' + h.toFixed(1) + '" rx="' + (rx || 7) + '"/>';
+  }
+
+  /* ── 한 시스템 그리기 ── */
+  /* cells: [{t,dur,step,rest}], opts: {type:'rhythm'|'staff', first, measures, mid, offset} */
+  function system(cells, opts) {
+    var type = opts.type;
+    var first = !!opts.first;
+    var nMeas = opts.measures || 2;
+    var vbW = opts.vbW || 360;
+    var s = type === 'staff' ? 7.6 : 8.2;
+    var melody = opts.melody !== false && type === 'staff';
+    var left = type === 'staff' ? (first ? 46 : 14) : (first ? 38 : 14);
+    var right = vbW - 8;
+    var mw = (right - left) / nMeas;
+    var top, bottom, yline;
+    if (type === 'staff') { top = 14; bottom = top + 4 * s; yline = bottom; }
+    else { yline = 54; top = yline - 4 * s; bottom = yline; }
+
+    var H = type === 'staff' ? 118 : 116;
+    var body = '';
+
+    /* 오선 / 단선 */
+    if (type === 'staff') {
+      for (var k = 0; k < 5; k++) {
+        body += '<line class="sf-line" x1="8" y1="' + (top + k * s).toFixed(1) +
+          '" x2="' + right + '" y2="' + (top + k * s).toFixed(1) + '"/>';
+      }
+      var kk = (6.6 * s) / 40.77, tx = 7.0, ty = (bottom + 0.4 * s + 8) - 40.77 * kk;
+      body += '<g class="sf-clef" transform="translate(' + tx.toFixed(1) + ',' + ty.toFixed(1) + ') scale(' + kk.toFixed(4) + ')"><path d="' + CLEF + '"/></g>';
+      if (first) {
+        body += '<text class="sf-time" x="' + (left - 9) + '" y="' + (top + 2 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
+        body += '<text class="sf-time" x="' + (left - 9) + '" y="' + (top + 4 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
+      }
+    } else {
+      body += '<line class="sf-line" x1="8" y1="' + yline +
+        '" x2="' + right + '" y2="' + yline + '"/>';
+      if (first) {
+        body += '<text class="sf-time" x="' + (left - 14) + '" y="' + (yline - 0.5 * s) + '" font-size="' + (1.7 * s) + '">4</text>';
+        body += '<text class="sf-time" x="' + (left - 14) + '" y="' + (yline + 2.0 * s) + '" font-size="' + (1.7 * s) + '">4</text>';
+      }
+    }
+
+    /* 마디줄 */
+    for (var mI = 1; mI <= nMeas; mI++) {
+      var bx = left + mw * mI;
+      if (mI === nMeas && (opts.last !== false)) {
+        body += '<line class="sf-bar" x1="' + (bx - 7) + '" y1="' + top + '" x2="' + (bx - 7) + '" y2="' + bottom + '"/>';
+        body += '<line class="sf-bar-thick" x1="' + (bx - 2) + '" y1="' + top + '" x2="' + (bx - 2) + '" y2="' + bottom + '"/>';
+      } else {
+        body += '<line class="sf-bar" x1="' + bx + '" y1="' + top + '" x2="' + bx + '" y2="' + bottom + '"/>';
+      }
+    }
+    /* 마디 번호 */
+    if (opts.measureNo) {
+      for (var q = 0; q < nMeas; q++) {
+        body += '<text class="sf-mnum" x="' + (left + mw * q + 2) + '" y="' + (top - 4) + '">' + (opts.measureNo + q) + '</text>';
+      }
+    }
+
+    /* 음표들 */
+    var heads = [], beams = [];
+    var notes = '', lyric = '', nums = '';
+    cells.forEach(function (c, i) {
+      var gi = (opts.index0 || 0) + i;
+      var cx = left + (mw * (c.m || 0)) + (c.t / 4) * mw;
+      var g = '<g class="beat" data-i="' + gi + '">';
+      g += band(cx - 9, top - 16, 18, (H - 34), 6);
+      var cy, up = true, hollow = false, count = 0;
+      if (type === 'staff') {
+        if (c.rest) { cy = bottom - 2 * s; up = true; }
+        else { cy = bottom - c.step * (s / 2); up = c.step < 3; }
+      } else {
+        cy = yline;
+        up = true;
+      }
+      var d = Math.round(c.dur * 12) / 12;
+      if (c.rest) {
+        g += restGlyph(cx, cy, c.dur, s);
+      } else {
+        hollow = d >= 1.9 && d < 3.4;
+        if (Math.abs(d - 1.5) < 0.02) hollow = false;
+        /* 점4분음표는 채운 머리, 점2분음표는 빈 머리 */
+        if (Math.abs(d - 3) < 0.02) hollow = true;
+        g += head(cx, cy, hollow, s);
+        if (type === 'staff' && c.step <= -2) {
+          g += '<line class="sf-ledger" x1="' + (cx - 1.6 * s) + '" y1="' + cy + '" x2="' + (cx + 1.6 * s) + '" y2="' + cy + '"/>';
+        }
+        if (type === 'staff' && c.step >= 8) {
+          g += '<line class="sf-ledger" x1="' + (cx - 1.6 * s) + '" y1="' + cy + '" x2="' + (cx + 1.6 * s) + '" y2="' + cy + '"/>';
+        }
+        if (Math.abs(d - 4) < 0.02) {
+          /* 온음표: 기둥 없음 */
+        } else if (Math.abs(d - 2) < 0.02) {
+          g += stem(cx, cy, up, s, 3.4 * s);
+        } else if (Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02) {
+          g += stem(cx, cy, up, s, 3.4 * s);
+          count = 1;
+        } else if (Math.abs(d - 0.25) < 0.02) {
+          g += stem(cx, cy, up, s, 3.4 * s);
+          count = 2;
+        } else if (Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02) {
+          g += stem(cx, cy, up, s, 3.4 * s);
+          count = 1;
+        } else {
+          g += stem(cx, cy, up, s, 3.4 * s);
+        }
+        if (Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02) {
+          g += '<circle class="ndot" cx="' + (cx + 1.35 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.22 * s).toFixed(1) + '"/>';
+        }
+        heads.push({ cx: cx, cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
+      }
+      g += '</g>';
+      notes += g;
+      var bx = left + mw * (c.m || 0) + (c.t / 4) * mw;
+      var ny = type === 'staff' ? bottom + 25 : yline + 25;
+      var slot = mw / 4;
+      var nxt = cells[i + 1] && cells[i + 1].m === c.m ? cells[i + 1] : null;
+      var prv = cells[i - 1] && cells[i - 1].m === c.m ? cells[i - 1] : null;
+      var gapNext = nxt ? (nxt.t - c.t) : (4 - c.t);
+      var gapPrev = prv ? (c.t - prv.t) : (c.t || 1);
+      var gapT = Math.max(0.2, Math.min(gapNext, gapPrev));
+      var gap = Math.max(9, gapT * slot);
+      var lab = beatLabel(c.t, c.rest);
+      if (c.rest && gap < 22) lab = lab.replace(/[()]/g, '');
+      var lyr = lyricOf(c.dur, c.rest, melody ? c.step : null);
+      var fsN = Math.min(16, gap / (Math.max(1, lab.length) * 0.72));
+      var fsL = Math.min(17, gap / (Math.max(1, lyr.length) * 0.72));
+      fsN = Math.max(7.5, fsN);
+      fsL = Math.max(7.5, fsL);
+      var labW = lab.length * fsN * 0.55;
+      var nx0 = Math.max(bx, 4 + labW / 2);
+      nums += '<text class="bnum' + (c.rest ? ' rest-t' : '') + '" x="' + nx0.toFixed(1) + '" y="' + ny +
+        '" font-size="' + fsN.toFixed(1) + '">' + esc(lab) + '</text>';
+      var lyrW = lyr.length * fsL * 0.52;
+      var lx = Math.max(bx, 4 + lyrW / 2);
+      lyric += '<text class="lyr' + (c.rest ? ' rest-t' : '') + '" x="' + lx.toFixed(1) + '" y="' + (ny + fsL * 1.18).toFixed(1) + '" font-size="' + fsL.toFixed(1) + '">' +
+        esc(lyr) + '</text>';
+    });
+
+    /* 빔(8분·16분 묶음) */
+    var groups = [], cur = [];
+    function tc0(a) { return a[0]; }
+    heads.forEach(function (h) {
+      var sameBeat = cur.length && h.m === tc0(cur).m && Math.floor(h.t + 1e-6) === Math.floor(tc0(cur).t + 1e-6);
+      if (h.count > 0 && (!cur.length || (h.i === cur[cur.length - 1].i + 1 && h.up === cur[0].up && sameBeat))) {
+        cur.push(h);
+      } else {
+        if (cur.length > 1) groups.push(cur);
+        cur = h.count > 0 ? [h] : [];
+      }
+    });
+    if (cur.length > 1) groups.push(cur);
+    var beamSvg = '';
+    groups.forEach(function (grp) {
+      var y = grp[0].up ? Math.min.apply(null, grp.map(function (h) { return h.cy; })) - 3.4 * s
+        : Math.max.apply(null, grp.map(function (h) { return h.cy; })) + 3.4 * s;
+      beamSvg += '<line class="beam" x1="' + grp[0].cx.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' +
+        grp[grp.length - 1].cx.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+      var sixteen = grp.filter(function (h) { return h.count > 1; });
+      if (sixteen.length) {
+        var y2 = y + (grp[0].up ? 1.15 * s : -1.15 * s);
+        beamSvg += '<line class="beam thin" x1="' + sixteen[0].cx.toFixed(1) + '" y1="' + y2.toFixed(1) + '" x2="' +
+          sixteen[sixteen.length - 1].cx.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+      }
+    });
+
+    /* 셋잇단 괄호 */
+    var tup = '';
+    var tgroups = [];
+    var tc = [];
+    cells.forEach(function (c, i) {
+      var d = Math.round(c.dur * 12) / 12;
+      var isT = Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02;
+      var sameBeat = tc.length && tc[tc.length - 1].c.m === c.m &&
+        Math.floor(tc[tc.length - 1].c.t + 1e-6) === Math.floor(c.t + 1e-6);
+      if (isT && (!tc.length || sameBeat)) tc.push({ i: i, c: c });
+      else { if (tc.length >= 2) tgroups.push(tc); tc = isT ? [{ i: i, c: c }] : []; }
+    });
+    if (tc.length >= 2) tgroups.push(tc);
+    tgroups.forEach(function (grp) {
+      var c0 = grp[0].c, c1 = grp[grp.length - 1].c;
+      var x0 = left + mw * (c0.m || 0) + (c0.t / 4) * mw - 6;
+      var x1 = left + mw * (c1.m || 0) + (c1.t / 4) * mw + 6;
+      var y = top - 6;
+      tup += '<path class="tup-br" d="M' + x0.toFixed(1) + ' ' + (y + 4) + ' L' + x0.toFixed(1) + ' ' + y +
+        ' L' + x1.toFixed(1) + ' ' + y + ' L' + x1.toFixed(1) + ' ' + (y + 4) + '"/>';
+      tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (y - 2) + '">3</text>';
+    });
+
+    var svg = '<svg class="sys" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
+      body + notes + beamSvg + tup + nums + lyric + '</svg>';
+    return { svg: svg, height: H };
+  }
+
+  global.RBScore = { system: system, nameOf: nameOf, solfaOf: solfaOf, W: W };
+})(window);
