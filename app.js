@@ -57,18 +57,18 @@
   });
 
   /* ─────────── 화면 방향 · 단 나누기 ───────────
-     세로: 한 단에 두 마디(음이 촘촘한 곡은 한 마디) — 지금처럼.
-     가로: 한 단에 한 마디, 한 쪽(화면)에 두 단 — 1~2마디, 3~4마디… 로 딱 맞춰 넘긴다.
+     세로·가로 모두 한 단에 한 마디 — 화면에 두 단(1단·2단)을 꽉 채운다.
+     (세로에서 한 줄에 두 마디를 넣으면 좁은 폭에 음표가 눌려 작아진다.
+      2026-12-11 목사님 지시: "악보 더 크게" — 세로도 한 마디씩 크게.)
      방향이 바뀌면(폰을 돌리면) 그 자리에서 다시 나누어 그린다. */
   function isLand() { return window.innerWidth > window.innerHeight; }
 
   /* 악보 칸에 한 화면에 보이는 단 — 언제나 딱 두 단, 그 사이 여백 */
   var SYS_GAP = 8;
 
-  function buildSystems(p, wide) {
+  function buildSystems(p) {
     var meas = p.item.measures;
-    var dense = meas.some(function (m) { return m.length > 6; });
-    var per = wide ? 1 : (dense ? 1 : 2);
+    var per = 1;                      /* 한 단에 한 마디 — 세로·가로 모두 */
     var out = [];
     for (var k = 0; k < meas.length; k += per) {
       var sc = [];
@@ -481,7 +481,7 @@
   function renderSystems(p) {
     var isSong = p.item.type === 'staff';
     var wide = isLand();
-    var list = buildSystems(p, wide);
+    var list = buildSystems(p);
     p.systems = list;
     var nSys = list.length;
     var box = el.scoreWrap;
@@ -491,7 +491,7 @@
     var per = nSys >= 2 ? 2 : 1;
     var slotH = availH > 40 ? Math.floor((availH - SYS_GAP * (per - 1)) / per) : 0;
     var base = wide ? 520 : (isSong ? (nSys <= 1 ? 288 : (nSys === 2 ? 316 : 342)) : 342);
-    var make = function (sys, vw) {
+    var make = function (sys, vw, k) {
       var b0 = sys.measureNo - 1;
       var mapped = sys.cells.map(function (c) {
         return { t: c.t - c.m * 4, dur: c.d, rest: c.s == null, step: c.s, m: c.m - b0 };
@@ -499,6 +499,8 @@
       return RBScore.system(mapped, {
         type: isSong ? 'staff' : 'rhythm',
         wide: wide,
+        big: !wide,                    /* 세로 — 한 마디 단을 크게 */
+        size: k || 1,                  /* 음표 크기 배율 — 한 단에 마디가 적으면 그만큼 키운다 */
         vbW: vw || base,
         first: sys.first, measures: sys.measures, measureNo: sys.measureNo,
         index0: sys.index0, melody: isSong,
@@ -509,25 +511,49 @@
     /* ① 제 크기(base)로 그려 단 높이를 재고, ② 그 두 단이 슬롯을 꼭 채우는 viewBox 폭을 구한다.
        viewBox 를 좁게 잡으면 같은 폭 안에서 음표가 그만큼 커진다 — 폭은 칸을 다 쓰고,
        세로는 슬롯을 다 채우는 폭이 답이다. */
-    var drawn = list.map(function (sys) { return make(sys, base); });
-    var hMax = 0;
-    drawn.forEach(function (d) { hMax = Math.max(hMax, d.height || 0); });
-    var vbW = base;
-    if (availW > 80 && slotH > 30 && hMax > 0) {
-      vbW = Math.round(hMax * availW / slotH);
-      /* 너무 좁히면 음표가 서로 부딪히므로 제 크기의 0.55배까지만, 너무 넓히면 음표가
-         우표만 해지므로 제 크기의 1.8배까지만. */
-      vbW = Math.max(Math.round(base * 0.55), Math.min(vbW, Math.round(base * 1.8)));
-    }
-    var out = list.map(function (sys) { return make(sys, vbW); });
-    /* 좁게 잡아 음표 사이가 모자랐으면(빽빽한 곡) 조금씩 넓혀 다시 그린다 */
-    for (var tries = 0; tries < 8; tries++) {
+    var trial = function (k, vw, clampMin, clampMax) {
+      var d = list.map(function (sys) { return make(sys, base, k); });
+      var hMaxK = 0;
+      d.forEach(function (o) { hMaxK = Math.max(hMaxK, o.height || 0); });
+      var w = vw;
+      if (availW > 80 && slotH > 30 && hMaxK > 0) {
+        w = Math.round(hMaxK * availW / slotH);
+        /* 너무 좁히면 음표가 서로 부딪히므로 제 크기의 0.55배까지만, 너무 넓히면 음표가
+           우표만 해지므로 제 크기의 1.8배까지만. */
+        w = Math.max(Math.round(base * clampMin), Math.min(w, Math.round(base * clampMax)));
+      }
+      var o = list.map(function (sys) { return make(sys, w, k); });
       var tight = false;
-      out.forEach(function (o) { if (o.tight) tight = true; });
-      if (!tight) break;
-      vbW = Math.round(vbW * 1.08);
-      out = list.map(function (sys) { return make(sys, vbW); });
+      o.forEach(function (x) { if (x.tight) tight = true; });
+      return { out: o, vbW: w, hMax: hMaxK, tight: tight };
+    };
+    var r = trial(1, base, 0.55, 1.8);
+    var vbW = r.vbW, out = r.out, hMax = r.hMax, kBest = 1;
+    if (!wide) {
+      /* 세로 한 마디 단 — 마디에 음이 적어 자리가 남으면 그만큼 음표를 키운다.
+         (한 마디에 음이 많은 곡은 키우면 음표끼리 부딪히므로 제 크기로 둔다.)
+         음표가 칸을 넘치면 조금씩 줄여 들어오는 가장 큰 크기를 찾는다. */
+      if (r.tight) {
+        for (var kd = 0.92; kd >= 0.6; kd -= 0.08) {
+          var r2 = trial(kd, base, 0.45, 2.0);
+          vbW = r2.vbW; out = r2.out; hMax = r2.hMax; kBest = kd;
+          if (!r2.tight) break;
+        }
+      } else {
+        for (var ku = 1.15; ku <= 1.3501; ku += 0.2) {
+          var kk = Math.min(ku, 1.35);
+          var r3 = trial(kk, base, 0.45, 2.0);
+          if (r3.tight) break;
+          vbW = r3.vbW; out = r3.out; hMax = r3.hMax; kBest = kk;
+        }
+      }
     }
+    /* 좁게 잡아 음표 사이가 모자랐으면(빽빽한 곡) 조금씩 넓혀 다시 그린다 */
+    for (var tries = 0; tries < 8 && out.some(function (o) { return o.tight; }); tries++) {
+      vbW = Math.round(vbW * 1.08);
+      out = list.map(function (sys) { return make(sys, vbW, kBest); });
+    }
+    p._k = kBest;
     p._vbW = vbW;
     p._baseW = base;
     p._per = per;
@@ -788,11 +814,15 @@
     var need = (p && p._need2 ? p._need2 : 0);
     var want = need || 300;
     want = Math.min(400, Math.max(72, want));
+    /* 악보 칸이 화면의 절반은 되게 — 모자라면 곁다리 줄(상태·불빛·팁)을 접는다
+       (2026-12-11 목사님: "악보 더 크게") */
+    var prac = el.practice ? el.practice.clientHeight : 0;
+    if (prac > 320) want = Math.max(want, Math.round(prac * 0.5));
     return sw.getBoundingClientRect().height >= want;
   }
   var fitRaf = 0;
   var wasLand = null;
-  /* 화면 방향이 바뀌면 단 나누기부터 다시 — 가로는 한 마디씩 두 줄, 세로는 두 마디씩 */
+  /* 화면 방향이 바뀌면 단 나누기부터 다시 — 세로·가로 모두 한 마디씩 두 단 */
   function onResize() {
     var land = isLand();
     if (wasLand === null) wasLand = land;

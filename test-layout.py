@@ -7,7 +7,7 @@
 - 280×560 과 385×162·500×235 는 글자를 1.35배로 키운 경우(삼성 인터넷 '글자 크게')도 본다
 - 표지: 제목이 한 줄인지, 시작 단추·악기 고르기가 화면 안에 다 들어오는지
 - 21과 전체(181화면)를 돌며 카드 안 요소가 카드 밖으로 나가지 않는지
-- 21과 전체(181화면·479시스템) 악보 조판 검사
+- 21과 전체(181화면·774시스템) 악보 조판 검사
   (a) 단선 리듬보의 마디줄·겹세로줄이 그은 줄(lineY) 가운데에 걸치는지
   (b) 마디줄·겹세로줄이 음표머리·기둥·점·갈고리·쉼표·덧줄과 하나도 겹치지 않는지
   (c) 4/4·오른괄호(clef)가 음표와 겹치지 않는지
@@ -166,7 +166,10 @@ ENGRAVE = r"""
       /* (h) 점(점음표·점쉼표) — 한눈에 보이는 크기인지, 자기 음표 머리·기둥·이웃 음표·
          쉼표와 하나도 겹치지 않는지, 오선 줄 위에 걸치지 않는지 */
       const ysD = lines.map(l => +l.getAttribute('y1')).sort((a, b) => a - b);
-      const spD = ysD.length === 5 ? (ysD[4] - ysD[0]) / 4 : 8.2;
+      /* 단선은 음표 크기(s)를 svg 의 data-s 에서 읽는다 — 세로 한 마디 단은 마디마다
+         음표 크기가 달라(13.6·k) 예전처럼 8.2 로 고정할 수 없다. */
+      const svgS = parseFloat(svg.dataset.s || 0) || 8.2;
+      const spD = ysD.length === 5 ? (ysD[4] - ysD[0]) / 4 : svgS;
       [...svg.querySelectorAll('circle.ndot')].forEach(d => {
         const db = box(d);
         const rr = +d.getAttribute('r');
@@ -225,7 +228,7 @@ ENGRAVE = r"""
          · 단선 리듬보: 위아래 줄이 없으므로 오선 머리보다 확실히 크다(세로 1.15 s 이상).
            대신 마디줄·글자와 절대 겹치지 않아야 한다. */
       const ys = lines.map(l => +l.getAttribute('y1')).sort((a, b) => a - b);
-      const sp = ys.length === 5 ? (ys[4] - ys[0]) / 4 : (ys.length === 1 ? 8.2 : 0);
+      const sp = ys.length === 5 ? (ys[4] - ys[0]) / 4 : (ys.length === 1 ? (parseFloat(svg.dataset.s || 0) || 8.2) : 0);
       svg.querySelectorAll('g.beat').forEach(g => {
         const el = g.querySelector('ellipse.nh') || g.querySelector('path.nhh') || g.querySelector('path.nw');
         if (!el) return;

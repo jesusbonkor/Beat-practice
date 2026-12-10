@@ -376,9 +376,12 @@
     var first = !!opts.first;
     var nMeas = opts.measures || 2;
     var wide = !!opts.wide;            /* 가로 화면 — 한 단에 한 마디씩, 두 단을 한 쪽에 */
+    /* big — 세로 화면의 한 마디 단. 음표를 크게 그리도록 s 를 키우고,
+       세로 자리(위 기둥·박자 숫자·구음 줄)도 s 에 맞춰 잡는다(2026-12-11 목사님 지시). */
+    var big = !!opts.big;
     var vbW = opts.vbW || (wide ? 520 : 360);
     var isR = type !== 'staff';
-    var s = wide ? (isR ? 13.5 : 12.5) : (isR ? 8.2 : 7.6);
+    var s = (big ? (isR ? 13.6 : 12.6) : (wide ? (isR ? 13.5 : 12.5) : (isR ? 8.2 : 7.6))) * (opts.size || 1);
     var G = isR ? HEAD_R : HEAD_S;      /* 음표 머리 치수 — 단선은 더 크게 */
     var bw = Math.max(18, Math.round(headHalf(s, G).w * 2 + 0.7 * s));   /* 박자 칸 밝힘 폭 */
     var melody = opts.melody !== false && type === 'staff';
@@ -392,18 +395,27 @@
     var timeX = tx + clefW + 0.55 * s;
     var left;
     if (isR) {
-      timeX = wide ? 1.7 * s : 18;                       /* 4/4 를 줄 왼쪽에 4 위아래로 */
-      left = first ? Math.max(wide ? 2.4 * s : 30, timeX + 1.4 * s) : Math.max(13, 1.1 * s);
+      timeX = wide ? 1.7 * s : (big ? Math.round(1.25 * s + 5) : 18);   /* 4/4 를 줄 왼쪽에 4 위아래로 */
+      var leftTime = wide ? Math.max(2.4 * s, timeX + 1.4 * s) : Math.max(30, timeX + 1.4 * s);
+      /* 세로 한 마디 단 — 첫 단에만 4/4 가 있어도 모든 단의 첫 마디줄을 같은 자리에 맞춘다
+         (단마다 첫 음표 자리가 달라지면 눈으로 따라가기 어렵다) */
+      left = (big || first) ? leftTime : Math.max(13, 1.1 * s);
     } else {
       left = first ? (timeX + 0.9 * s + 1.0 * s) : (tx + clefW + 1.0 * s);
     }
     var mw = (right - left) / nMeas;
     var padT = 6, padB = wide ? 5 : 9;
-    var fsNMax = wide ? 1.35 * s : 16;    /* 박자 숫자 글자 크기 상한 */
-    var fsLMax = wide ? 1.5 * s : 17;     /* 구음(계이름) 글자 크기 상한 */
+    var fsNMax = big ? Math.max(15, 1.12 * s) : (wide ? 1.35 * s : 16);    /* 박자 숫자 글자 크기 상한 */
+    var fsLMax = big ? Math.max(16, 1.2 * s) : (wide ? 1.5 * s : 17);      /* 구음(계이름) 글자 크기 상한 */
     var top, bottom, yline, H, barTop, barBot, ny;
     if (isR) {
-      if (wide) {
+      if (big) {
+        /* 세로 한 마디 단 — 음표가 크므로 위 기둥·박자 숫자·구음 줄도 그만큼 넓게 잡는다 */
+        top = Math.round(0.9 * s + 7);
+        yline = top + Math.round(stemLen) + 1;
+        ny = yline + Math.round(2.2 * s + Math.max(0.9 * fsNMax, 0.4 * s));
+        H = Math.round(ny + fsLMax * 1.3 + 0.35 * s);
+      } else if (wide) {
         /* 단선은 음표가 줄 위에 얹히므로 줄 위 여백은 마디줄이 뻗는 만큼(2.2 s)만 두고,
            남는 높이를 음표 크기로 돌린다 */
         top = 14;
@@ -434,10 +446,14 @@
       cells.forEach(function (c) {
         if (c.rest) return;
         var d = Math.round(c.dur * 12) / 12;
-        if (noteValue(d).whole) return;
+        var nv = noteValue(d);
         var rel = -c.step * (s / 2);                       /* 오선 맨 아랫줄 기준 상대 높이 */
-        if (c.step < 3) upEnd = Math.min(upEnd, rel - stemLen);
-        else downEnd = Math.max(downEnd, rel + stemLen);
+        /* 머리 잉크도 함께 잰다 — 오선 아래에 놓인 음표(도·라)는 머리가 줄 아래로
+           내려오므로 기둥만 재면 박자 숫자와 부딪힌다(2026-12-11, 음표를 키우며 드러남). */
+        var hr = (nv.whole ? 0.47 : 0.45) * s;
+        if (nv.whole) { upEnd = Math.min(upEnd, rel - hr); downEnd = Math.max(downEnd, rel + hr); return; }
+        if (c.step < 3) { upEnd = Math.min(upEnd, rel - stemLen); downEnd = Math.max(downEnd, rel + hr); }
+        else { downEnd = Math.max(downEnd, rel + stemLen); upEnd = Math.min(upEnd, rel - hr); }
       });
       /* 마디 번호(단 위 작은 숫자)가 잘리지 않을 만큼은 위를 비워 둔다 */
       top = Math.max(tupUp ? 2.4 * s + 6 : 0.6 * s + 7, padT - upEnd - 4 * s);
@@ -791,7 +807,7 @@
       tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (tupY - 3) + '">3</text>';
     });
 
-    var svg = '<svg class="sys" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
+    var svg = '<svg class="sys" data-s="' + (Math.round(s * 100) / 100) + '" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
       body + notes + beamSvg + tup + nums + lyric + '</svg>';
     return { svg: svg, height: H, tight: tight };
   }
