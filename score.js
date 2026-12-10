@@ -93,7 +93,7 @@
   }
 
   /* ── 쉼표 ── */
-  function restGlyph(cx, cy, dur, s) {
+  function restGlyph(cx, cy, dur, s, onStaff) {
     var d = Math.round(dur * 12) / 12;
     if (d >= 3.5) { /* 온쉼표 */
       return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 1.1 * s).toFixed(1) +
@@ -104,7 +104,7 @@
         '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>';
     }
     if (d >= 0.9) { /* 4분쉼표 */
-      return '<path class="rest" d="' + REST_D + '" transform="translate(' + cx.toFixed(1) + ',' + (cy + 1.2 * s).toFixed(1) + ') scale(' + (s / 7.0 * 0.72).toFixed(3) + ')"/>';
+      return '<path class="rest" d="' + REST_D + '" transform="translate(' + cx.toFixed(1) + ',' + (cy + (onStaff ? 0 : 1.0 * s)).toFixed(1) + ') scale(' + (s / 7.0 * 0.7).toFixed(3) + ')"/>';
     }
     /* 8분·16분쉼표: 갈고리 모양 */
     var k = (s / 7.0) * 0.5;
@@ -195,7 +195,7 @@
       }
       var d = Math.round(c.dur * 12) / 12;
       if (c.rest) {
-        g += restGlyph(cx, cy, c.dur, s);
+        g += restGlyph(cx, cy, c.dur, s, type === 'staff');
       } else {
         hollow = d >= 1.9 && d < 3.4;
         if (Math.abs(d - 1.5) < 0.02) hollow = false;
