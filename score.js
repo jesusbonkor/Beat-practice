@@ -36,7 +36,10 @@
   var HEAD_R = { rx: 0.88, ry: 0.58 };     /* 단선 리듬보: 가로 1.70 s · 세로 1.25 s */
   var HEAD_TILT = 20;      /* 기울기(도) — 오른쪽으로 살짝 기울인다 */
   var STEM_HW = 0.95;      /* 기둥 굵기 1.9 의 절반 (SVG 단위) */
-  var HOLE_T = 0.16;       /* 2분음표 테두리(고리) 두께 — 한 칸 s 의 배수 */
+  /* 2분음표 고리 두께 — 예전 0.16 은 안쪽 구멍이 머리 높이를 거의 다 먹어
+     위아래 벽이 0.05 s(폰에서 0.4px)로 얇아져 머리가 보이지 않았다.
+     0.22 s 로 두껍게 잡아 반음표 머리가 또렷한 고리로 보이게 한다. */
+  var HOLE_T = 0.22;
 
   /* ── 점 (점음표·점쉼표) ──
      예전 점은 반지름 0.15 s(오선 1.1) 로 머리에 비해 너무 작아 눈에 띄지 않았다.
@@ -192,10 +195,12 @@
     var rx = G.rx * s, ry = G.ry * s;
     var tr = 'rotate(-' + HEAD_TILT + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')';
     if (hollow) {
-      /* 2분음표 — 바깥 타원에서 안쪽 타원을 뚫은 고리 */
+      /* 2분음표 — 바깥 타원에서 안쪽 타원을 뚫은 고리.
+         안쪽은 바깥보다 꼭 t 만큼 작게 뚫어 위·아래·옆 벽이 어디서나 같은 두께가 되게 한다
+         (예전에는 최소값 클램프 때문에 위아래 벽이 0.05 s 로 얇아져 머리가 사라져 보였다). */
       var t = HOLE_T * s;
-      var ix2 = Math.max(0.5 * s, rx - t), iy2 = Math.max(0.4 * s, ry - t);
-      var ox = -0.12 * t, oy = 0.10 * t;    /* 구멍을 왼쪽 아래로 살짝 밀어 위·오른쪽 벽을 두껍게 */
+      var ix2 = Math.max(0.24 * s, rx - t), iy2 = Math.max(0.12 * s, ry - t);
+      var ox = -0.05 * t, oy = 0.05 * t;    /* 구멍을 왼쪽 아래로 조금 밀어 위·오른쪽 벽을 살짝 두껍게 */
       function ell(cx0, cy0, ax, ay) {
         return 'M' + (cx0 - ax).toFixed(1) + ' ' + cy0.toFixed(1) +
           'A' + ax.toFixed(1) + ' ' + ay.toFixed(1) + ' 0 1 0 ' + (cx0 + ax).toFixed(1) + ' ' + cy0.toFixed(1) +
@@ -341,43 +346,83 @@
     var type = opts.type;
     var first = !!opts.first;
     var nMeas = opts.measures || 2;
-    var vbW = opts.vbW || 360;
+    var wide = !!opts.wide;            /* 가로 화면 — 한 단에 한 마디씩, 두 단을 한 쪽에 */
+    var vbW = opts.vbW || (wide ? 520 : 360);
     var isR = type !== 'staff';
-    var s = isR ? 8.2 : 7.6;
+    var s = wide ? (isR ? 13.5 : 12.5) : (isR ? 8.2 : 7.6);
     var G = isR ? HEAD_R : HEAD_S;      /* 음표 머리 치수 — 단선은 더 크게 */
-    var bw = Math.max(18, Math.round(headHalf(s, G).w * 2 + 5));   /* 박자 칸 밝힘 폭 */
+    var bw = Math.max(18, Math.round(headHalf(s, G).w * 2 + 0.7 * s));   /* 박자 칸 밝힘 폭 */
     var melody = opts.melody !== false && type === 'staff';
     var right = vbW - 8;
-    var left = isR ? (first ? 37 : 15) : (first ? 46 : 34);
+    /* 기둥 길이 — 가로 두 줄 배치에서는 조금 짧게 잡아 두 단이 다 들어가게 한다 */
+    var stemLen = STEM_MUL * s * (wide ? 0.88 : 1);
+    /* 음자리표·박자표 자리 — 음표 크기 s 에 맞춰 잡고, 그 뒤 첫 음표까지 넉넉한 여백을 둔다 */
+    var clefK = (6.6 * s) / 40.77;
+    var clefW = 2.9 * s;
+    var tx = 7.5;
+    var timeX = tx + clefW + 0.55 * s;
+    var left;
+    if (isR) {
+      timeX = wide ? 1.7 * s : 18;                       /* 4/4 를 줄 왼쪽에 4 위아래로 */
+      left = first ? Math.max(wide ? 2.4 * s : 30, timeX + 1.4 * s) : Math.max(13, 1.1 * s);
+    } else {
+      left = first ? (timeX + 0.9 * s + 1.0 * s) : (tx + clefW + 1.0 * s);
+    }
     var mw = (right - left) / nMeas;
+    var padT = 6, padB = wide ? 5 : 9;
+    var fsNMax = wide ? 1.35 * s : 16;    /* 박자 숫자 글자 크기 상한 */
+    var fsLMax = wide ? 1.5 * s : 17;     /* 구음(계이름) 글자 크기 상한 */
     var top, bottom, yline, H, barTop, barBot, ny;
     if (isR) {
-      yline = 56;
-      top = yline - 4 * s;          /* 23.2 */
+      if (wide) {
+        /* 단선은 음표가 줄 위에 얹히므로 줄 위 여백은 마디줄이 뻗는 만큼(2.2 s)만 두고,
+           남는 높이를 음표 크기로 돌린다 */
+        top = 14;
+        yline = top + 2.4 * s;
+        ny = yline + 2.0 * s;                              /* 박자 숫자·구음 줄 */
+        H = Math.round(ny + fsLMax * 1.7 + padB);
+      } else {
+        yline = 56;
+        top = yline - 4 * s;          /* 23.2 */
+        ny = yline + 34;              /* 박자 숫자·구음 줄 */
+        H = 124;
+      }
       bottom = yline;
-      H = 124;
-      barTop = yline - 18;
-      barBot = yline + 18;
-      ny = yline + 34;              /* 박자 숫자·구음 줄 */
+      barTop = yline - 2.2 * s;
+      barBot = yline + 2.2 * s;
     } else {
-      /* 오선 악보의 위아래 여백은 기둥이 실제로 뻗는 길이에 맞춰 정한다.
-         · 위: 셋잇단 괄호와 '3'이 빔(기둥 끝) 위로 올라갈 자리
-         · 아래: 내려간 기둥·갈고리 끝이 박자 숫자와 부딪히지 않을 자리 */
       var tupUp = false;
       cells.forEach(function (c) {
         var d = Math.round(c.dur * 12) / 12;
         if (c.rest) return;
         if (noteValue(d).triplet) tupUp = true;
       });
-      top = tupUp ? 25 : 14;
+      /* 오선 위아래 여백은 기둥이 실제로 뻗는 길이로 정한다.
+         · 위: 올라간 기둥·셋잇단 괄호와 '3' 이 들어갈 자리
+         · 아래: 내려간 기둥 끝이 박자 숫자와 부딪히지 않을 자리
+         D4 처럼 오선 아래에 놓인 2분음표 머리도 잘리거나 가려지지 않게 넉넉히 둔다. */
+      var upEnd = 0, downEnd = 0;
+      cells.forEach(function (c) {
+        if (c.rest) return;
+        var d = Math.round(c.dur * 12) / 12;
+        if (noteValue(d).whole) return;
+        var rel = -c.step * (s / 2);                       /* 오선 맨 아랫줄 기준 상대 높이 */
+        if (c.step < 3) upEnd = Math.min(upEnd, rel - stemLen);
+        else downEnd = Math.max(downEnd, rel + stemLen);
+      });
+      /* 마디 번호(단 위 작은 숫자)가 잘리지 않을 만큼은 위를 비워 둔다 */
+      top = Math.max(tupUp ? 2.4 * s + 6 : 0.6 * s + 7, padT - upEnd - 4 * s);
+      top = Math.round(top * 10) / 10;
       bottom = top + 4 * s;
       yline = bottom;
-      ny = bottom + 39;                                  /* 박자 숫자·구음 줄 — 기둥 끝 아래 */
-      H = Math.max(118, Math.round(ny + 30));
+      ny = bottom + Math.max(0.95 * s, downEnd + 1.2 * fsNMax + 3);
+      H = Math.round(ny + fsLMax * 1.45 + padB);
       barTop = top;
       barBot = bottom;
     }
-    var bandH = isR ? 84 : H - 34;
+    /* 한 쪽에 놓이는 단들의 높이를 같게 맞출 때(opts.H) — 쪽마다 악보 크기가 달라지지 않게 */
+    if (opts.H) H = opts.H;
+    var bandH = Math.max(28, Math.round(H - (top - 14) - 6));
     var body = '';
 
     /* 오선 / 단선 */
@@ -386,17 +431,17 @@
         body += '<line class="sf-line" x1="8" y1="' + (top + k * s).toFixed(1) +
           '" x2="' + right + '" y2="' + (top + k * s).toFixed(1) + '"/>';
       }
-      var kk = (6.6 * s) / 40.77, tx = 7.0, ty = (bottom + 0.4 * s + 8) - 40.77 * kk;
-      body += '<g class="sf-clef" transform="translate(' + tx.toFixed(1) + ',' + ty.toFixed(1) + ') scale(' + kk.toFixed(4) + ')"><path d="' + CLEF + '"/></g>';
+      var ty = (bottom + 0.4 * s + 8) - 40.77 * clefK;
+      body += '<g class="sf-clef" transform="translate(' + tx.toFixed(1) + ',' + ty.toFixed(1) + ') scale(' + clefK.toFixed(4) + ')"><path d="' + CLEF + '"/></g>';
       if (first) {
-        body += '<text class="sf-time" x="33.6" y="' + (top + 2 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
-        body += '<text class="sf-time" x="33.6" y="' + (top + 4 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
+        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (top + 2 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
+        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (top + 4 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
       }
     } else {
       body += '<line class="sf-line" x1="8" y1="' + yline + '" x2="' + right + '" y2="' + yline + '"/>';
       if (first) {
-        body += '<text class="sf-time" x="' + (left - 19) + '" y="' + (yline - 0.5 * s).toFixed(1) + '" font-size="' + (1.7 * s) + '">4</text>';
-        body += '<text class="sf-time" x="' + (left - 19) + '" y="' + (yline + 2.0 * s).toFixed(1) + '" font-size="' + (1.7 * s) + '">4</text>';
+        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (yline - 0.5 * s).toFixed(1) + '" font-size="' + (1.7 * s) + '">4</text>';
+        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (yline + 2.0 * s).toFixed(1) + '" font-size="' + (1.7 * s) + '">4</text>';
       }
     }
 
@@ -411,11 +456,11 @@
         body += '<line class="sf-bar" x1="' + bx.toFixed(1) + '" y1="' + barTop.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y2="' + barBot.toFixed(1) + '"/>';
       }
     }
-    /* 마디 번호 */
+    /* 마디 번호 — 악보 맨 윗자락에 작게(잘리지 않게 top 바로 아래에) */
     if (opts.measureNo) {
+      var fsM = isR ? (Math.round(Math.min(11, 0.5 * s + 2) * 10) / 10) : 6.5;
       for (var q = 0; q < nMeas; q++) {
-        /* 길어진 기둥·셋잇단 괄호가 닿지 않도록 단선에서는 한 칸 더 위에 */
-        body += '<text class="sf-mnum" x="' + (left + mw * q + 2) + '" y="' + (top - (isR ? 8 : 4)).toFixed(1) + '">' + (opts.measureNo + q) + '</text>';
+        body += '<text class="sf-mnum" style="font-size:' + fsM + 'px" x="' + (left + mw * q + 2) + '" y="' + (top - 1).toFixed(1) + '">' + (opts.measureNo + q) + '</text>';
       }
     }
 
@@ -434,12 +479,14 @@
       if (!mine.length) continue;
       mine.sort(function (a, b) { return a.t - b.t; });
       var b0 = left + mw * mi, b1 = left + mw * (mi + 1);
-      var wallL = (mi === 0 ? left + 1 : b0 + BAR_GAP);
+      /* 마디줄 뒤 첫 음표도 세로줄에 붙지 않게, 칸 시작 쪽에 넉넉한 여백을 둔다 */
+      var barPad = Math.max(BAR_GAP, 0.6 * s);
+      var wallL = (mi === 0 ? left + 1 : b0 + barPad);
       /* 마디 끝 음표에 갈고리가 있으면 갈고리가 마디줄(겹세로줄)에 닿지 않도록
          오른쪽 벽을 조금 더 들인다 — 긴 꼬리가 세로줄에 부딪쳐 보이던 것을 막는다. */
       var lastCell = mine[mine.length - 1];
       var edgePad = (lastCell && !lastCell.c.rest && noteValue(lastCell.d).flags > 0) ? FLAG_EDGE_PAD : 0;
-      var wallR = ((mi === nMeas - 1 && lastIsFinal) ? b1 - 7 : b1) - BAR_GAP - edgePad;
+      var wallR = ((mi === nMeas - 1 && lastIsFinal) ? b1 - 7 : b1) - barPad - edgePad;
       var n = mine.length;
       var gaps = [], gsum = 0;
       for (i = 1; i < n; i++) {
@@ -448,17 +495,32 @@
         gsum += gp;
       }
       var span = (wallR - mine[n - 1].R) - (wallL + mine[0].L);
+      var squeezed = false;
       if (gsum > span && gsum > 0) {
         var f = Math.max(0.2, span / gsum);
         for (i = 0; i < gaps.length; i++) gaps[i] *= f;
+        squeezed = true;
       }
-      var xs = mine.map(function (o, k) { return b0 + (o.t / 4) * (b1 - b0); });
+      /* 음표는 제 박 자리(그 음표·쉼표가 차지하는 길이)의 한가운데에 놓아
+         마디 폭 전체에 박자 비율대로 고르게 퍼지게 한다 — 앞쪽에 몰리거나
+         마디 끝에만 빈 자리가 크게 남지 않게(2026-12-11 목사님 지적). */
+      var xs = mine.map(function (o) {
+        var span4 = Math.min(o.d, 4 - o.t);
+        if (!(span4 > 0)) span4 = 0.25;
+        return b0 + ((o.t + span4 / 2) / 4) * (b1 - b0);
+      });
       xs[0] = Math.max(xs[0], wallL + mine[0].L);
       for (i = 1; i < n; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gaps[i - 1]);
       xs[n - 1] = Math.min(xs[n - 1], wallR - mine[n - 1].R);
       for (i = n - 2; i >= 0; i--) xs[i] = Math.min(xs[i], xs[i + 1] - gaps[i]);
       xs[0] = Math.max(xs[0], wallL + mine[0].L);
       for (i = 1; i < n; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gaps[i - 1]);
+      /* 음이 많아 최소 간격으로도 자리가 모자랐을 때는 남는 자리를 음표 사이에 고루 나눠
+         마디 끝에만 빈 자리가 남지 않게 한다. */
+      if (squeezed && n > 1) {
+        var slack = (wallR - mine[n - 1].R) - xs[n - 1];
+        if (slack > 0.4) for (i = 0; i < n; i++) xs[i] += slack * (i / (n - 1));
+      }
       for (i = 0; i < n; i++) mine[i].x = xs[i];
     }
 
@@ -482,7 +544,7 @@
         else { if (curG.length > 1) preG.push(curG); curG = h.beam ? [h] : []; }
       });
       if (curG.length > 1) preG.push(curG);
-      var downLimit = ny - 12;              /* 빔이 박자 숫자·구음 글자에 닿지 않는 선 */
+      var downLimit = ny - 0.8 * fsNMax - 4;   /* 빔이 박자 숫자·구음 글자에 닿지 않는 선 */
       preG.forEach(function (grp) {
         var hasTup = false, lo = Infinity, hi = -Infinity;
         grp.forEach(function (h) {
@@ -491,8 +553,8 @@
           if (h.step > hi) hi = h.step;
         });
         if (!hasTup) return;
-        var upBeam = bottom - hi * (s / 2) - STEM_MUL * s;
-        var downBeam = bottom - lo * (s / 2) + STEM_MUL * s;
+        var upBeam = bottom - hi * (s / 2) - stemLen;
+        var downBeam = bottom - lo * (s / 2) + stemLen;
         var upOk = upBeam >= 15, downOk = downBeam <= downLimit;
         var wantUp = (hi - 4) <= (4 - lo);
         if (wantUp ? !upOk : !downOk) {
@@ -520,7 +582,7 @@
       } else { cy = yline; up = true; }
       heads.push({ i: i, gi: (opts.index0 || 0) + i, cx: info.x, cy: cy, up: up, d: d, nv: nv,
         rest: !!c.rest, t: c.t, m: c.m || 0, step: c.step, flags: c.rest ? 0 : nv.flags,
-        beam: !c.rest && nv.beam, sx: stemX(info.x, up, s, G), len: STEM_MUL * s, beamY: null });
+        beam: !c.rest && nv.beam, sx: stemX(info.x, up, s, G), len: stemLen, beamY: null });
     });
 
     /* 빔 묶음 — 한 박 안에서 이어지고 기둥 방향이 같은 음표만 묶는다.
@@ -542,12 +604,12 @@
     /* 빔 줄 높이 — 위 기둥은 가장 높은 음, 아래 기둥은 가장 낮은 음에서 기둥 하나만큼.
        악보 위·아래나 박자 숫자·구음 쪽으로 지나치게 나가면 그만큼 줄여 잡는다.
        줄여서 기둥이 5 보다 짧아지는 묶음은 빔 대신 갈고리로 그린다. */
-    var beamTopLimit = 15, beamBotLimit = ny - 19;
+    var beamTopLimit = Math.max(6, barTop - 8), beamBotLimit = ny - fsNMax - 4;
     var groups = buildGroups(heads).filter(function (grp) {
       var up = grp[0].up;
       var cyMin = Infinity, cyMax = -Infinity;
       grp.forEach(function (h) { if (h.cy < cyMin) cyMin = h.cy; if (h.cy > cyMax) cyMax = h.cy; });
-      var y = up ? cyMin - STEM_MUL * s : cyMax + STEM_MUL * s;
+      var y = up ? cyMin - stemLen : cyMax + stemLen;
       y = up ? Math.max(y, beamTopLimit) : Math.min(y, beamBotLimit);
       var ok = true;
       grp.forEach(function (h) { if ((up ? h.cy - y : y - h.cy) < 5) ok = false; });
@@ -605,10 +667,10 @@
       var lab = beatLabel(c.t, c.rest);
       if (c.rest && gap < 22) lab = lab.replace(/[()]/g, '');
       var lyr = lyricOf(c.dur, c.rest, melody ? c.step : null);
-      var fsN = Math.min(16, gap / (Math.max(1, lab.length) * 0.72));
-      var fsL = Math.min(17, gap / (Math.max(1, lyr.length) * 0.72));
-      fsN = Math.max(7.5, fsN);
-      fsL = Math.max(7.5, fsL);
+      var fsN = Math.min(fsNMax, gap / (Math.max(1, lab.length) * 0.72));
+      var fsL = Math.min(fsLMax, gap / (Math.max(1, lyr.length) * 0.72));
+      fsN = Math.max(wide ? 0.62 * s : 7.5, fsN);
+      fsL = Math.max(wide ? 0.66 * s : 7.5, fsL);
       var labW = lab.length * fsN * 0.55;
       var nx0 = Math.max(cx, 4 + labW / 2);
       nums += '<text class="bnum' + (c.rest ? ' rest-t' : '') + '" x="' + nx0.toFixed(1) + '" y="' + ny +
@@ -680,14 +742,19 @@
       var x0 = gx[grp[0].i].x - 6;
       var x1 = gx[grp[grp.length - 1].i].x + 6;
       var tupY = top - 6;
+      /* 괄호는 그 자리에서 가장 높이 올라간 잉크(위 기둥 끝·빔)보다 위에 걸어야
+         기둥이나 빔이 괄호·'3' 을 뚫고 지나가지 않는다. */
       heads.forEach(function (h) {
-        if (!h.up || h.cx < x0 - 1 || h.cx > x1 + 1) return;
-        tupY = Math.min(tupY, h.cy - STEM_MUL * s - 5);
+        if (h.cx < x0 - 1 || h.cx > x1 + 1) return;
+        var inkTop = h.cy;
+        if (h.beamY != null) inkTop = Math.min(inkTop, h.beamY);
+        if (h.up) inkTop = Math.min(inkTop, h.cy - h.len);
+        tupY = Math.min(tupY, inkTop - 6);
       });
-      tupY = Math.max(12.5, tupY);
+      tupY = Math.max(12, tupY);          /* 괄호·'3' 이 악보 위로 잘려 나가지 않게 */
       tup += '<path class="tup-br" d="M' + x0.toFixed(1) + ' ' + (tupY + 4) + ' L' + x0.toFixed(1) + ' ' + tupY +
         ' L' + x1.toFixed(1) + ' ' + tupY + ' L' + x1.toFixed(1) + ' ' + (tupY + 4) + '"/>';
-      tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (tupY - 2) + '">3</text>';
+      tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (tupY - 3) + '">3</text>';
     });
 
     var svg = '<svg class="sys" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +

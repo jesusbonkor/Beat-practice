@@ -50,21 +50,33 @@
           });
         });
         var systems = [];
-        var dense = it.measures.some(function (m) { return m.length > 6; });
-        var per = dense ? 1 : 2;
-        for (var k = 0; k < it.measures.length; k += per) {
-          var sc = [];
-          for (var q = k; q < Math.min(k + per, it.measures.length); q++) {
-            sc = sc.concat(cells.filter(function (c) { return c.m === q; }));
-          }
-          systems.push({ cells: sc, first: k === 0, measures: Math.min(per, it.measures.length - k),
-            measureNo: k + 1, index0: sc.length ? sc[0].i : 0 });
-        }
         pages.push({ lesson: L, li: li, stageI: si, itemI: ii, stage: st, item: it,
           cells: cells, systems: systems, total: it.measures.length * 4 });
       });
     });
   });
+
+  /* ─────────── 화면 방향 · 단 나누기 ───────────
+     세로: 한 단에 두 마디(음이 촘촘한 곡은 한 마디) — 지금처럼.
+     가로: 한 단에 한 마디, 한 쪽(화면)에 두 단 — 1~2마디, 3~4마디… 로 딱 맞춰 넘긴다.
+     방향이 바뀌면(폰을 돌리면) 그 자리에서 다시 나누어 그린다. */
+  function isLand() { return window.innerWidth > window.innerHeight; }
+
+  function buildSystems(p, wide) {
+    var meas = p.item.measures;
+    var dense = meas.some(function (m) { return m.length > 6; });
+    var per = wide ? 1 : (dense ? 1 : 2);
+    var out = [];
+    for (var k = 0; k < meas.length; k += per) {
+      var sc = [];
+      for (var q = k; q < Math.min(k + per, meas.length); q++) {
+        sc = sc.concat(p.cells.filter(function (c) { return c.m === q; }));
+      }
+      out.push({ cells: sc, first: k === 0, measures: Math.min(per, meas.length - k),
+        measureNo: k + 1, index0: sc.length ? sc[0].i : 0 });
+    }
+    return out;
+  }
 
   var LESSON_PAGES = {};   /* lesson no → [page index…] */
   pages.forEach(function (p, i) {
@@ -465,20 +477,52 @@
 
   function renderSystems(p) {
     var isSong = p.item.type === 'staff';
-    var html = p.systems.map(function (sys) {
+    var wide = isLand();
+    var list = buildSystems(p, wide);
+    p.systems = list;
+    var nSys = list.length;
+    var make = function (sys, fixedH, vw) {
       var base = sys.measureNo - 1;
       var mapped = sys.cells.map(function (c) {
         return { t: c.t - c.m * 4, dur: c.d, rest: c.s == null, step: c.s, m: c.m - base };
       });
-      var nSys = p.systems.length;
       return RBScore.system(mapped, {
         type: isSong ? 'staff' : 'rhythm',
-        vbW: isSong ? (nSys <= 1 ? 288 : (nSys === 2 ? 316 : 342)) : 342,
+        wide: wide,
+        vbW: wide ? vw : (isSong ? (nSys <= 1 ? 288 : (nSys === 2 ? 316 : 342)) : 342),
         first: sys.first, measures: sys.measures, measureNo: sys.measureNo,
-        index0: sys.index0, melody: isSong,
+        index0: sys.index0, melody: isSong, H: fixedH || 0,
         last: sys.measureNo + sys.measures - 1 === p.item.measures.length
-      }).svg;
-    }).join('');
+      });
+    };
+    var svgs;
+    if (wide) {
+      /* 가로 — 같은 곡의 단 높이를 하나로 맞추고, 악보 칸의 가로·세로 비율에 맞춰 viewBox 폭을
+         잡아 한 쪽에 두 단이 꽉 차면서 음표도 가장 크게 보이게 한다. */
+      var drawn = list.map(function (sys) { return make(sys, 0, 520); });
+      var hMax = 0;
+      drawn.forEach(function (d) { hMax = Math.max(hMax, d.height || 0); });
+      var bw = el.scoreWrap ? el.scoreWrap.clientWidth - 4 : 0;
+      var bh = el.scoreWrap ? el.scoreWrap.clientHeight - 4 : 0;
+      /* 한 쪽에 드는 단 수(한 마디짜리 곡은 한 단이 쪽을 다 쓴다) */
+      var nPer = Math.max(1, Math.min(2, list.length));
+      var hEach = bh > 40 ? (bh - 5 * (nPer - 1)) / nPer : 0;
+      var vw = (bw > 80 && hEach > 20 && hMax) ? Math.round(hMax * bw / hEach) : 520;
+      vw = Math.max(300, Math.min(1100, vw));
+      svgs = list.map(function (sys) { return make(sys, hMax, vw).svg; });
+    } else {
+      svgs = list.map(function (sys) { return make(sys, 0, 0).svg; });
+    }
+    var html;
+    if (wide) {
+      /* 가로 — 두 단을 한 쪽으로 묶어 쪽 단위로 넘긴다(어중간하게 잘려 걸치지 않게) */
+      html = '';
+      for (var i = 0; i < svgs.length; i += 2) {
+        html += '<div class="score-page">' + svgs[i] + (svgs[i + 1] || '') + '</div>';
+      }
+    } else {
+      html = svgs.join('');
+    }
     var note = (p.lesson.memo || (p.lesson.intro || []).join(' ')) || '';
     var steps = p.systems.length <= 2
       ? '<p class="practice-steps"><b>이 순서로</b> 발로 박 밟으며 숫자 세기 → 손뼉 → 색소폰</p>' : '';
@@ -488,6 +532,17 @@
     el.cycleBadge = document.getElementById('cycleBadge');
     lastSys = null;
     scoreFit();
+    /* 칸의 가로·세로 비율과 악보 비율이 어긋나 한 쪽이 덜 차면(글자 크게·화면 회전 등으로
+       칸 높이가 나중에 바뀌면) 한 번만 다시 그려 꽉 차게 맞춘다. */
+    if (wide && !p._refit && el.scoreWrap) {
+      var bh2 = el.scoreWrap.clientHeight - 4;
+      var pgs0 = $$('.score-page', el.scoreWrap);
+      if (bh2 > 80 && pgs0.length) {
+        var hsum = 0;
+        $$('svg.sys', pgs0[0]).forEach(function (x) { hsum += x.getBoundingClientRect().height; });
+        if (hsum < bh2 * 0.9) { p._refit = 1; renderSystems(p); p._refit = 0; return; }
+      }
+    }
   }
 
   function go(pos) {
@@ -636,20 +691,19 @@
     lastSys = svg;
     var box = el.scoreWrap;
     /* SVG 에는 offsetTop·offsetHeight 가 없다 — 칸 기준 상자로 자리를 잰다.
-       (zoom 이 걸려 있으면 상자 값은 확대된 값이라 zoom 배율로 되돌린다) */
+       (zoom 이 걸려 있으면 상자 값은 확대된 값이라 zoom 배율로 되돌린다)
+       가로에서는 지금 단을 품은 쪽(두 단)을 통째로 맞춘다. */
+    var page = svg.closest ? svg.closest('.score-page') : null;
+    var target = page || svg;
     var br = box.getBoundingClientRect();
-    var sr = svg.getBoundingClientRect();
+    var sr = target.getBoundingClientRect();
     var k = (box.offsetHeight && br.height ? br.height / box.offsetHeight : 1) || 1;
     var offTop = (sr.top - br.top) / k + box.scrollTop;   /* 칸 내용 안에서의 윗자리 */
     var sh = sr.height / k;
-    /* 지금 단이 이미 다 보이면 건드리지 않는다(괜히 몇 픽셀 밀려 위 단이 잘리지 않게) */
-    if (offTop >= box.scrollTop + 2 && offTop + sh <= box.scrollTop + box.clientHeight - 2) return;
-    /* 한 단이 악보 칸을 거의 다 채우면(가로 화면) 단 첫머리에 맞추고,
-       그보다 작으면(세로 화면) 가운데로 와서 앞뒤 단이 함께 보이게 한다. */
-    var top = sh >= box.clientHeight * 0.75
-      ? offTop
-      : offTop - Math.max(0, (box.clientHeight - sh) / 2);
-    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    /* 지금 단(가로는 쪽)이 이미 다 보이면 건드리지 않는다 */
+    if (offTop >= box.scrollTop - 1 && offTop + sh <= box.scrollTop + box.clientHeight + 1) return;
+    /* 단(쪽) 첫머리에 맞춘다 — 앞 단이나 다음 단이 화면에 반쯤 걸쳐 보이지 않게. */
+    box.scrollTo({ top: Math.max(0, offTop), behavior: 'smooth' });
   }
 
   /* 악보를 악보 칸에 맞춰 크게 그린다.
@@ -661,8 +715,32 @@
     if (!box) return;
     var availW = Math.max(0, box.clientWidth - 4);
     var availH = Math.max(0, box.clientHeight - 4);
+    var pages = $$('.score-page', box);
+    if (pages.length) {
+      /* 가로 — 한 쪽(두 단)에 들어가는 높이를 먼저 정하고, 그 높이에 맞는 폭을 모든 단에
+         같은 값으로 준다(단마다 크기가 달라지면 눈이 피곤하다). */
+      var w = availW;
+      pages.forEach(function (pg) {
+        var list = $$('svg.sys', pg);
+        var n = list.length || 1;
+        var hEach = (availH - 5 * (n - 1)) / n;
+        list.forEach(function (svg) {
+          var vb = svg.viewBox && svg.viewBox.baseVal;
+          if (!vb || !vb.width || !vb.height) return;
+          w = Math.min(w, hEach * vb.width / vb.height);
+        });
+      });
+      w = Math.max(60, Math.floor(Math.min(w, availW)));
+      $$('svg.sys', box).forEach(function (svg) {
+        svg.style.width = w + 'px';
+        svg.style.maxWidth = 'none';
+        svg.style.marginBottom = '';
+      });
+      return;
+    }
     var svgs = $$('svg.sys', box);
-    svgs.forEach(function (svg, idx) {
+    var info = [];
+    svgs.forEach(function (svg) {
       svg.style.width = '';
       svg.style.maxWidth = '';
       svg.style.marginBottom = '';
@@ -675,12 +753,21 @@
         h = w * vb.height / vb.width;
       }
       if (w < availW) svg.style.width = w + 'px';
-      /* 한 단이 칸을 거의 다 채우면(가로 화면) 다음 단이 반쯤 잘려 보이지 않게
-         단마다 한 쪽씩 — 남는 자리를 아래 여백으로 채워 다음 단을 쪽 첫머리에 맞춘다. */
-      if (availH && h > availH * 0.55) {
-        svg.style.marginBottom = Math.max(0, Math.round(availH - h)) + 'px';
-      }
+      info.push({ svg: svg, h: h });
     });
+    if (!info.length || !availH) return;
+    var sum0 = 0;
+    info.forEach(function (o) { sum0 += o.h; });
+    if (sum0 <= availH - 2) return;                    /* 다 들어가면 그대로 */
+    /* 세로에서 다 안 들어갈 때는 한 화면에 꼭 N단씩 — 남는 자리를 단 아래 여백으로 나눠
+       넣어 재생이 단을 넘길 때 앞뒤 단이 반쯤 걸쳐 보이지 않게 한다. */
+    var per = Math.max(1, Math.floor(availH / info[0].h));
+    for (var gi = 0; gi < info.length; gi += per) {
+      var grp = info.slice(gi, gi + per), sum = 0;
+      grp.forEach(function (o) { sum += o.h; });
+      var m = Math.max(0, (availH - sum) / grp.length);
+      if (m > 1) grp.forEach(function (o) { o.svg.style.marginBottom = Math.round(m) + 'px'; });
+    }
   }
 
   /* ─────────── 시트 ─────────── */
@@ -737,6 +824,23 @@
     return sw.getBoundingClientRect().height >= want;
   }
   var fitRaf = 0;
+  var wasLand = null;
+  /* 화면 방향이 바뀌면 단 나누기부터 다시 — 가로는 한 마디씩 두 줄, 세로는 두 마디씩 */
+  function onResize() {
+    var land = isLand();
+    if (wasLand === null) wasLand = land;
+    else if (land !== wasLand) {
+      wasLand = land;
+      if (el.practice && !el.practice.hidden && active) {
+        var keep = state.pos;
+        renderSystems(active);
+        state.pos = keep;
+        el.scoreWrap.scrollTop = 0;
+        lastSys = null;
+      }
+    }
+    queueFit();
+  }
   function fitScreens() {
     fitRaf = 0;
     var portrait = window.innerHeight >= window.innerWidth;   /* 가로 화면은 전용 배치가 따로 있다 */
@@ -898,14 +1002,15 @@
       if (document.hidden && A.playing) stopPlay(true);
     });
 
-    window.addEventListener('resize', queueFit);
-    window.addEventListener('orientationchange', function () { setTimeout(queueFit, 120); });
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', function () { setTimeout(onResize, 120); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFit);
   }
 
   function init() {
     load();
     ensureCtx();
+    wasLand = isLand();
     renderInstList();
     bind();
     $$('button', el.bpmSeg).forEach(function (b) {

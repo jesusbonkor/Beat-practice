@@ -404,15 +404,34 @@ CARDCHECK = r"""
     if (b.scrollWidth > b.clientWidth + 1) out.push(['단계탭 글자 잘림', b.innerText.trim(), b.scrollWidth, b.clientWidth]);
   });
   if (st.scrollWidth > st.clientWidth + 1) out.push(['단계탭 넘침', st.scrollWidth, st.clientWidth]);
-  /* 악보 — 칸을 꽉 채워 크게 그려지는지, 밀어 보세요 배지가 없는지 */
+  /* 악보 — 칸을 꽉 채워 크게 그려지는지, 밀어 보세요 배지가 없는지
+     · 가로: 한 쪽(두 단)에 한 마디씩 — 쪽이 칸을 꽉 채우고 단마다 칸 폭의 절반 이상
+     · 세로: 단이 칸 폭을 거의 다 쓰거나, 칸 높이에 맞춰 줄어든 단만 허용 */
   const sw = document.getElementById('scoreWrap'), swr = R(sw);
   if (document.querySelector('.score-more')) out.push(['밀어 보세요 배지 남음']);
-  [...sw.querySelectorAll('svg.sys')].forEach((s, i) => {
-    const r = R(s);
-    const narrow = r.width < swr.width * 0.9;
-    const shortEnough = r.height >= swr.height - 3;    /* 세로에 맞춰 폭을 줄인 경우는 봐준다 */
-    if (narrow && !shortEnough) out.push(['악보 작음', i, Math.round(r.width), Math.round(swr.width), Math.round(r.height), Math.round(swr.height)]);
-  });
+  const pgs = [...sw.querySelectorAll('.score-page')];
+  if (pgs.length) {
+    pgs.forEach((pg, i) => {
+      const list = [...pg.querySelectorAll('svg.sys')];
+      if (list.length > 2) out.push(['한 쪽에 세 단', i, list.length]);
+      let need = 0, wide = 0;
+      list.forEach(s => { const r = R(s); need += r.height; wide = Math.max(wide, r.width); });
+      if (need < swr.height * 0.84) out.push(['쪽이 작음', i, Math.round(need), Math.round(swr.height)]);
+      if (wide < swr.width * 0.55) out.push(['악보 좁음', i, Math.round(wide), Math.round(swr.width)]);
+      list.forEach((s, j) => {
+        const r = R(s);
+        if (r.height > swr.height * 0.62) out.push(['한 단이 큼', i, j, Math.round(r.height), Math.round(swr.height)]);
+        if (j && r.top < R(list[j - 1]).bottom - 1) out.push(['단이 겹침', i, j]);
+      });
+    });
+  } else {
+    [...sw.querySelectorAll('svg.sys')].forEach((s, i) => {
+      const r = R(s);
+      const narrow = r.width < swr.width * 0.9;
+      const shortEnough = r.height >= swr.height - 3;    /* 세로에 맞춰 폭을 줄인 경우는 봐준다 */
+      if (narrow && !shortEnough) out.push(['악보 작음', i, Math.round(r.width), Math.round(swr.width), Math.round(r.height), Math.round(swr.height)]);
+    });
+  }
   return out;
 }
 """
@@ -555,9 +574,16 @@ with sync_playwright() as p:
             return { sys: svgs.length, start: start, i: i };
         }""")
         page.wait_for_timeout(700)
-        after = page.evaluate("() => Math.round(document.getElementById('scoreWrap').scrollTop)")
-        check('재생 따라가기 ' + tag, fol['sys'] < 2 or after > fol['start'] + 4,
-              '단 %d · 처음 %d → 따라간 뒤 %d' % (fol['sys'], fol['start'], after))
+        fol2 = page.evaluate("""() => {
+            const b = document.getElementById('scoreWrap');
+            const svgs = [...b.querySelectorAll('svg.sys')];
+            const s = svgs[svgs.length - 1];
+            const br = b.getBoundingClientRect(), sr = s.getBoundingClientRect();
+            return { top: Math.round(b.scrollTop),
+                     vis: sr.top >= br.top - 3 && sr.bottom <= br.bottom + 3 };
+        }""")
+        check('재생 따라가기 ' + tag, fol['sys'] < 2 or fol2['vis'] or fol2['top'] > fol['start'] + 4,
+              '단 %d · 처음 %d → 따라간 뒤 %d (마지막 단 보임 %s)' % (fol['sys'], fol['start'], fol2['top'], fol2['vis']))
         check('JS 오류(전수) ' + tag, not errs, str(errs[:2]))
         ctx.close()
 
@@ -598,6 +624,165 @@ with sync_playwright() as p:
     nbg, bg = eng['beamGap']
     check('빔이 기둥 끝에 닿음', nbg == 0, '뜬 빔 %d %s' % (nbg, bg[:3]))
     ctx.close()
+
+    # ── 2b. 음표 간격·2분음표 고리·가로 두 줄 배치 (2026-12-11 목사님 지적) ──
+    SPACING = r"""
+() => {
+  const pages = window.__rb.pages;
+  const bad = { gap: [], edge: [], ring: [] };
+  let sysN = 0, ringN = 0;
+  const near = (a, b) => Math.abs(a - b) < 0.001;
+  for (let n = 0; n < pages.length; n++) {
+    window.__rb.go(n);
+    document.querySelectorAll('#scoreWrap svg.sys').forEach((svg, si) => {
+      const vb = svg.viewBox.baseVal, sr = svg.getBoundingClientRect(), k = sr.width / vb.width;
+      if (!k) return;
+      sysN++;
+      const tag = pages[n].lesson.no + '과 ' + (pages[n].item.no || '') + ' ' + pages[n].item.title + ' sys' + si;
+      const bars = [...svg.querySelectorAll('line.sf-bar,line.sf-bar-thick')]
+        .map(b => ({ x: +b.getAttribute('x1'), cls: b.getAttribute('class') })).sort((a, b) => a.x - b.x);
+      const beats = [...svg.querySelectorAll('g.beat')].map(g => {
+        const head = g.querySelector('ellipse.nh') || g.querySelector('path.nhh') ||
+                     g.querySelector('path.nw') || g.querySelector('.rest path, .rest rect, .rest-h');
+        if (!head) return null;
+        const r = head.getBoundingClientRect();
+        return { x: ((r.left + r.right) / 2 - sr.left) / k,
+                 l: (r.left - sr.left) / k, r: (r.right - sr.left) / k,
+                 rest: !!g.querySelector('.rest, .rest-h'),
+                 d: parseFloat(g.getAttribute('data-d')) || 0 };
+      }).filter(Boolean);
+      /* 박 길이를 쌓아 마디로 나눈다 */
+      let t = 0, cur = [], meas = [];
+      beats.forEach(b => {
+        if (cur.length && Math.floor((t + 1e-6) / 4) !== Math.floor((t - cur[cur.length - 1].d + 1e-6) / 4)) {
+          meas.push(cur); cur = [];
+        }
+        b.t = t; cur.push(b); t += b.d;
+      });
+      if (cur.length) meas.push(cur);
+      let mStart = 0;
+      meas.forEach(m => {
+        const xs = m.map(b => b.x);
+        const mT0 = m[0].t;
+        m.forEach(b => { b.t = b.t - mT0; });
+        if (m.some(b => b.rest)) { mStart++; return; }   /* 쉼표 자리는 글자 그림이 가운데가 아니라 건너뛴다 */
+        if (Math.abs(m.reduce((a2, b2) => a2 + b2.d, 0) - 4) > 0.05) { mStart++; return; }   /* 그림을 못 찾은 음이 있으면 건너뛴다 */
+        /* 그 마디 폭을 음표 자리로 되짚는다 — 첫 음표와 끝 음표의 시간 차이로 */
+        let mwEst = 0;
+        if (m.length >= 2) {
+          const dt = (m[m.length - 1].t + m[m.length - 1].d / 2) - (m[0].t + m[0].d / 2);
+          if (dt > 0.1) mwEst = (xs[xs.length - 1] - xs[0]) / (dt / 4);
+        }
+        /* 같은 길이 음표가 이어지는 마디는 간격이 고르게 (박 길이가 다르면 비율대로 벌어지므로 건너뛴다) */
+        const sameDur = m.every(b => Math.abs(b.d - m[0].d) < 0.01);
+        if (m.length >= 3 && mwEst && sameDur) {
+          const gaps = [];
+          for (let j = 1; j < xs.length; j++) gaps.push(xs[j] - xs[j - 1]);
+          const mx = Math.max(...gaps), mn = Math.min(...gaps);
+          if (mn > 0 && mx - mn > mwEst * 0.06) bad.gap.push([tag, 'm' + mStart, +mx.toFixed(1), +mn.toFixed(1)]);
+        }
+        /* 마디 끝에 큰 빈 자리가 남지 않는지 — 음표 오른쪽 잉크에서 마디줄까지 */
+        const b1 = bars.filter(b => b.x >= m[m.length - 1].x).shift();
+        const b0 = bars.filter(b => b.x <= m[0].x).pop();
+        /* 그 음표 길이만큼은 벌어져야 하므로 그만큼은 빈 자리로 봐준다 */
+        if (b1 && mwEst) {
+          const last2 = m[m.length - 1];
+          const got = b1.x - last2.r;
+          let allow = ((last2.d / 2) / 4) * mwEst + mwEst * 0.06 - (last2.r - last2.x);
+          if (last2.d < 0.99) allow += mwEst * 0.06 + 6;      /* 갈고리·빔이 마디줄에 닿지 않게 두는 여백 */
+          if (got > allow + 3.0) bad.edge.push([tag, 'm' + mStart, 'right', +got.toFixed(1), +allow.toFixed(1)]);
+        }
+        if (b0 && mwEst && mStart > 0) {
+          const f0 = m[0];
+          const got = f0.l - b0.x;
+          const allow = ((f0.t + f0.d / 2) / 4) * mwEst + mwEst * 0.06 - (f0.x - f0.l);
+          if (got > allow + 3.0) bad.edge.push([tag, 'm' + mStart, 'left', +got.toFixed(1), +allow.toFixed(1)]);
+        }
+        mStart++;
+      });
+      /* 2분음표 고리 — 위아래 벽이 머리 높이의 28% 이상이어야 눈에 보인다 */
+      svg.querySelectorAll('path.nhh').forEach(p => {
+        ringN++;
+        const d = p.getAttribute('d') || '';
+        const ms = [...d.matchAll(/A([\d.]+) ([\d.]+)/g)].map(mm => [+mm[1], +mm[2]]);
+        if (ms.length < 2) return;
+        const o = ms[0];
+        const i2 = ms.find((v, idx) => idx > 0 && (v[0] !== o[0] || v[1] !== o[1])) || ms[ms.length - 1];
+        const wall = o[1] - i2[1];
+        if (!(wall >= o[1] * 0.28)) bad.ring.push([tag, +wall.toFixed(2), +o[1].toFixed(2)]);
+      });
+    });
+  }
+  const cut = a => [a.length, a.slice(0, 3)];
+  return { sys: sysN, rings: ringN, gap: cut(bad.gap), edge: cut(bad.edge), ring: cut(bad.ring) };
+}
+"""
+    ctx = b.new_context(viewport={'width': 360, 'height': 760}, locale='ko-KR')
+    page = ctx.new_page()
+    page.goto(BASE, wait_until='load')
+    page.wait_for_timeout(300)
+    page.click('#coverStart')
+    page.wait_for_timeout(250)
+    sp = page.evaluate(SPACING)
+    ng, g = sp['gap']
+    check('음표 사이 간격 고르게', ng == 0, '시스템 %d · 고르지 않은 마디 %d %s' % (sp['sys'], ng, g))
+    ne, e = sp['edge']
+    check('마디 좌우 여백(끝에만 빈 자리 없음)', ne == 0, '어긋난 마디 %d %s' % (ne, e))
+    nr, r = sp['ring']
+    check('2분음표 고리 두께(머리 보임)', nr == 0, '고리 %d개 중 얇음 %d %s' % (sp['rings'], nr, r))
+    ctx.close()
+
+    # 가로 760×360 — 오른쪽 조작 기둥 22~25%, 악보 75~78%, 한 쪽에 한 마디씩 두 단
+    LANDSCAPE = r"""
+() => {
+  const card = document.getElementById('card'), sw = document.getElementById('scoreWrap');
+  const R = e => e.getBoundingClientRect();
+  const ctl = card.querySelector('.controls');
+  const cr = R(card), sr = R(sw), tr = R(ctl);
+  const frac = (a, b) => a / b;
+  const pages = [...document.querySelectorAll('.score-page')];
+  const inner = sr.width + tr.width + (R(sw.parentElement).width * 0) + 5;   /* 악보+기둥+사이 */
+  const out = { score: +frac(sr.width, inner).toFixed(3), ctl: +frac(tr.width, inner).toFixed(3),
+                pages: pages.length, perPage: pages.map(p => p.querySelectorAll('svg.sys').length),
+                sysW: +frac(R(sw.querySelector('svg.sys')).width, sr.width).toFixed(3),
+                fill: pages.map(p => { const l = [...p.querySelectorAll('svg.sys')];
+                  return +(l.reduce((s, e2) => s + R(e2).height, 0) / sr.height).toFixed(3); }) };
+  return out;
+}
+"""
+    for (W, H) in [(760, 360), (940, 440)]:
+        ctx = b.new_context(viewport={'width': W, 'height': H}, locale='ko-KR')
+        page = ctx.new_page()
+        page.goto(BASE, wait_until='load')
+        page.wait_for_timeout(300)
+        page.click('#coverStart')
+        page.wait_for_timeout(250)
+        page.evaluate("""() => { const P = window.__rb.pages; let i = -1;
+            P.forEach((p, k) => { if (p.lesson.no === 9 && p.item.kind === 'song' && i < 0) i = k; });
+            window.__rb.go(i); }""")
+        page.wait_for_timeout(350)
+        L = page.evaluate(LANDSCAPE)
+        tag = '가로 %d×%d' % (W, H)
+        check('오른쪽 기둥 22~25% · 악보 75~78% ' + tag,
+              0.22 <= L['ctl'] <= 0.25 and 0.75 <= L['score'] <= 0.78,
+              '악보 %s · 기둥 %s' % (L['score'], L['ctl']))
+        check('한 쪽에 한 마디씩 두 단 ' + tag,
+              L['pages'] == 4 and all(n == 2 for n in L['perPage']) and L['sysW'] >= 0.9,
+              '쪽 %d · 쪽마다 단 %s · 단 폭 %s' % (L['pages'], L['perPage'], L['sysW']))
+        check('쪽이 악보 칸을 꽉 채움 ' + tag, min(L['fill']) >= 0.86, str(L['fill']))
+        # 3~4마디로 넘어갈 때 쪽 단위로 딱 맞춰 스크롤되는지
+        page.evaluate("() => { const s = window.__rb.cur().systems; window.__rb.follow(s[2].index0); }")
+        page.wait_for_timeout(900)
+        P = page.evaluate("""() => { const b = document.getElementById('scoreWrap');
+            const ps = [...b.querySelectorAll('.score-page')];
+            const vis = ps.filter(p => { const r = p.getBoundingClientRect(), br = b.getBoundingClientRect();
+              return Math.abs(r.top - br.top) < 3; }).length;
+            return { top: Math.round(b.scrollTop), h: Math.round(b.clientHeight), vis: vis,
+                     sysVisible: ps.filter(p => { const r = p.getBoundingClientRect(), br = b.getBoundingClientRect();
+                        return r.top >= br.top - 3 && r.bottom <= br.bottom + 3; }).length }; }""")
+        check('쪽 단위로 딱 넘김 ' + tag, P['vis'] == 1 and P['sysVisible'] == 1 and
+              abs(P['top'] % max(1, P['h'])) <= 1, str(P))
+        ctx.close()
 
     # ── 3. 동작 검사 (360×760) ──
     ctx = b.new_context(viewport={'width': 360, 'height': 760}, locale='ko-KR')
