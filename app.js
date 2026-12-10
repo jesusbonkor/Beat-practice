@@ -642,6 +642,8 @@
     var k = (box.offsetHeight && br.height ? br.height / box.offsetHeight : 1) || 1;
     var offTop = (sr.top - br.top) / k + box.scrollTop;   /* 칸 내용 안에서의 윗자리 */
     var sh = sr.height / k;
+    /* 지금 단이 이미 다 보이면 건드리지 않는다(괜히 몇 픽셀 밀려 위 단이 잘리지 않게) */
+    if (offTop >= box.scrollTop + 2 && offTop + sh <= box.scrollTop + box.clientHeight - 2) return;
     /* 한 단이 악보 칸을 거의 다 채우면(가로 화면) 단 첫머리에 맞추고,
        그보다 작으면(세로 화면) 가운데로 와서 앞뒤 단이 함께 보이게 한다. */
     var top = sh >= box.clientHeight * 0.75
