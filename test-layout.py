@@ -28,7 +28,7 @@ def check(tag, ok, msg=''):
 ENGRAVE = r"""
 () => {
   const pages = window.__rb.pages;
-  const bad = { centre: [], span: [], overlap: [], mark: [] };
+  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [] };
   const TOL = 0.05;
   const sw = el => {
     const cs = getComputedStyle(el);
@@ -87,12 +87,34 @@ ENGRAVE = r"""
           if (h) bad.mark.push([tag, name, gname, +h[0].toFixed(1), +h[1].toFixed(1)]);
         });
       });
+
+      /* (d) 기둥·갈고리·빔이 글자(박자 숫자·구음·마디 번호·셋잇단 '3')와 겹치지 않는지 */
+      const inkEls = [...svg.querySelectorAll('g.beat line.stem, g.beat path.flag, line.beam')];
+      const txtEls = [...svg.querySelectorAll('.bnum, .lyr, .sf-mnum, .tup-n')];
+      const txtBoxes = txtEls.map(t => [t.getAttribute('class'), t.textContent, box(t)]);
+      inkEls.forEach(el => {
+        const a = box(el);
+        const name = el.getAttribute('class') || 'ink';
+        txtBoxes.forEach(([cname, ctext, tb]) => {
+          const h = hit(a, tb);
+          if (h) bad.inkText.push([tag, name, cname + ':' + ctext, +h[0].toFixed(1), +h[1].toFixed(1)]);
+        });
+      });
+      /* (e) 기둥·갈고리·빔·글자가 악보(viewBox) 밖으로 나가지 않는지 */
+      inkEls.concat(txtEls).forEach(el => {
+        const a = box(el);
+        if (a.x0 < -0.01 || a.y0 < -0.01 || a.x1 > vb.width + 0.01 || a.y1 > vb.height + 0.01) {
+          bad.clip.push([tag, (el.getAttribute('class') || el.tagName) + ':' + (el.textContent || ''),
+            +a.x0.toFixed(1), +a.y0.toFixed(1), +a.x1.toFixed(1), +a.y1.toFixed(1)]);
+        }
+      });
     });
   }
   const cut = (arr) => [arr.length, arr.slice(0, 3)];
   return { n: pages.length, systems: systems,
            centre: cut(bad.centre), span: cut(bad.span),
-           overlap: cut(bad.overlap), mark: cut(bad.mark) };
+           overlap: cut(bad.overlap), mark: cut(bad.mark),
+           inkText: cut(bad.inkText), clip: cut(bad.clip) };
 }
 """
 
@@ -188,6 +210,10 @@ with sync_playwright() as p:
     check('마디줄·음표 겹침 없음', no == 0, '겹침 %d %s' % (no, o[:2]))
     nm, m = eng['mark']
     check('4/4·오른괄호 여백', nm == 0, '겹침 %d %s' % (nm, m[:2]))
+    ni, it = eng['inkText']
+    check('기둥·갈고리·빔과 글자 겹침 없음', ni == 0, '겹침 %d %s' % (ni, it[:2]))
+    ncl, cl = eng['clip']
+    check('악보 밖으로 나감 없음', ncl == 0, '넘침 %d %s' % (ncl, cl[:2]))
     ctx.close()
 
     # 동작 검사 (360×760)

@@ -21,6 +21,16 @@
   var BAR_GAP = 5;        /* 마디줄 중심 → 악보 잉크 */
   var NOTE_GAP = 3;       /* 음표와 음표 사이 잉크 여백 */
 
+  /* 기둥 길이 (음표 크기 s 의 배수) — 3.4 의 120% = 4.08.
+     갈고리·빔도 같은 값을 기둥 끝으로 쓴다. */
+  var STEM_MUL = 3.4 * 1.20;
+
+  /* 갈고리가 붙는 음표인가 (8분·점8분·16분·셋잇단) */
+  function isFlagged(d) {
+    return Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02 || Math.abs(d - 0.25) < 0.02 ||
+      Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02;
+  }
+
   function nameOf(step) {
     var a = 30 + step;
     return LET[((a % 7) + 7) % 7] + Math.floor(a / 7);
@@ -84,7 +94,7 @@
 
   function flags(cx, cy, up, s, count) {
     var x = cx + (up ? 0.95 * s : -0.95 * s);
-    var y = cy + (up ? -3.4 * s : 3.4 * s);
+    var y = cy + (up ? -STEM_MUL * s : STEM_MUL * s);
     var out = '';
     for (var i = 0; i < count; i++) {
       var yy = y + (up ? i * 1.05 * s : -i * 1.05 * s);
@@ -129,8 +139,7 @@
   /* 음표 하나가 차지하는 가로 폭 (중심에서 왼쪽/오른쪽) */
   function glyphExtent(c, d, s, type) {
     var L = 1.25 * s + 0.8, R = 1.25 * s + 0.8;   /* 음표 머리 반폭(돌린 타원 + 테두리) */
-    var flagged = Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02 || Math.abs(d - 0.25) < 0.02 ||
-      Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02;
+    var flagged = isFlagged(d);
     var dotted = Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02;
     if (c.rest) {
       if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, 0.85 * s); }   /* 가로 쉼표 */
@@ -168,13 +177,22 @@
       barBot = yline + 18;
       ny = yline + 34;              /* 박자 숫자·구음 줄 */
     } else {
-      top = 14;
-      bottom = top + 4 * s;         /* 44.4 */
+      /* 오선 악보의 위아래 여백은 기둥이 실제로 뻗는 길이에 맞춰 정한다.
+         · 위: 셋잇단 괄호와 '3'이 빔(기둥 끝) 위로 올라갈 자리
+         · 아래: 내려간 기둥·갈고리 끝이 박자 숫자와 부딪히지 않을 자리 */
+      var tupUp = false;
+      cells.forEach(function (c) {
+        var d = Math.round(c.dur * 12) / 12;
+        if (c.rest) return;
+        if (Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02) tupUp = true;
+      });
+      top = tupUp ? 25 : 14;
+      bottom = top + 4 * s;
       yline = bottom;
-      H = 118;
+      ny = bottom + 39;                                  /* 박자 숫자·구음 줄 — 기둥 끝 아래 */
+      H = Math.max(118, Math.round(ny + 30));
       barTop = top;
       barBot = bottom;
-      ny = bottom + 25;
     }
     var bandH = isR ? 84 : H - 34;
     var body = '';
@@ -213,7 +231,8 @@
     /* 마디 번호 */
     if (opts.measureNo) {
       for (var q = 0; q < nMeas; q++) {
-        body += '<text class="sf-mnum" x="' + (left + mw * q + 2) + '" y="' + (top - 4).toFixed(1) + '">' + (opts.measureNo + q) + '</text>';
+        /* 길어진 기둥·셋잇단 괄호가 닿지 않도록 단선에서는 한 칸 더 위에 */
+        body += '<text class="sf-mnum" x="' + (left + mw * q + 2) + '" y="' + (top - (isR ? 8 : 4)).toFixed(1) + '">' + (opts.measureNo + q) + '</text>';
       }
     }
 
@@ -291,18 +310,18 @@
         if (Math.abs(d - 4) < 0.02) {
           /* 온음표: 기둥 없음 */
         } else if (Math.abs(d - 2) < 0.02) {
-          g += stem(cx, cy, up, s, 3.4 * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s);
         } else if (Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02) {
-          g += stem(cx, cy, up, s, 3.4 * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s);
           count = 1;
         } else if (Math.abs(d - 0.25) < 0.02) {
-          g += stem(cx, cy, up, s, 3.4 * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s);
           count = 2;
         } else if (Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02) {
-          g += stem(cx, cy, up, s, 3.4 * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s);
           count = 1;
         } else {
-          g += stem(cx, cy, up, s, 3.4 * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s);
         }
         if (Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02) {
           g += '<circle class="ndot" cx="' + (cx + 1.35 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.22 * s).toFixed(1) + '"/>';
@@ -351,8 +370,8 @@
     if (cur.length > 1) groups.push(cur);
     var beamSvg = '';
     groups.forEach(function (grp) {
-      var y = grp[0].up ? Math.min.apply(null, grp.map(function (h) { return h.cy; })) - 3.4 * s
-        : Math.max.apply(null, grp.map(function (h) { return h.cy; })) + 3.4 * s;
+      var y = grp[0].up ? Math.min.apply(null, grp.map(function (h) { return h.cy; })) - STEM_MUL * s
+        : Math.max.apply(null, grp.map(function (h) { return h.cy; })) + STEM_MUL * s;
       beamSvg += '<line class="beam" x1="' + grp[0].cx.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' +
         grp[grp.length - 1].cx.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
       var sixteen = grp.filter(function (h) { return h.count > 1; });
@@ -363,7 +382,19 @@
       }
     });
 
-    /* 셋잇단 괄호 */
+    /* 셋잇단 괄호 — 한 시스템의 괄호는 모두 같은 높이.
+       길어진 기둥·빔보다 위에 걸리도록 그 시스템에서 가장 높은 기둥 끝을 기준으로 삼는다. */
+    var tupY = top - 6;
+    if (!isR) {
+      var tupTip = Infinity;
+      cells.forEach(function (c) {
+        var d = Math.round(c.dur * 12) / 12;
+        if (c.rest || c.step >= 3) return;
+        if (!(Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02)) return;
+        tupTip = Math.min(tupTip, bottom - c.step * (s / 2) - STEM_MUL * s);
+      });
+      if (tupTip < Infinity) tupY = Math.min(top - 6, tupTip - 5);
+    }
     var tup = '';
     var tgroups = [];
     var tc = [];
@@ -379,10 +410,9 @@
     tgroups.forEach(function (grp) {
       var x0 = gx[grp[0].i].x - 6;
       var x1 = gx[grp[grp.length - 1].i].x + 6;
-      var y = top - 6;
-      tup += '<path class="tup-br" d="M' + x0.toFixed(1) + ' ' + (y + 4) + ' L' + x0.toFixed(1) + ' ' + y +
-        ' L' + x1.toFixed(1) + ' ' + y + ' L' + x1.toFixed(1) + ' ' + (y + 4) + '"/>';
-      tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (y - 2) + '">3</text>';
+      tup += '<path class="tup-br" d="M' + x0.toFixed(1) + ' ' + (tupY + 4) + ' L' + x0.toFixed(1) + ' ' + tupY +
+        ' L' + x1.toFixed(1) + ' ' + tupY + ' L' + x1.toFixed(1) + ' ' + (tupY + 4) + '"/>';
+      tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (tupY - 2) + '">3</text>';
     });
 
     var svg = '<svg class="sys" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
