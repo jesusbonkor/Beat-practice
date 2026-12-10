@@ -385,6 +385,14 @@ CARDCHECK = r"""
     const r = R(document.getElementById(id));
     if (r.bottom > cr.bottom + 1 || r.top < cr.top - 1) out.push(['단추 카드 밖', id, Math.round(r.top), Math.round(r.bottom), Math.round(cr.top), Math.round(cr.bottom)]);
   });
+  /* 제목·부제·설명이 카드 밖으로 나가거나 잘려 보이지 않는지 */
+  ['exNo', 'exTitle', 'exGuide'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el || !el.offsetHeight) return;
+    const r = R(el);
+    if (r.bottom > cr.bottom + 1 || r.top < cr.top - 1) out.push(['글자 카드 밖', id, Math.round(r.top), Math.round(r.bottom), Math.round(cr.top), Math.round(cr.bottom)]);
+    if (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) out.push(['글자 잘림', id, el.scrollHeight, el.clientHeight, el.scrollWidth, el.clientWidth]);
+  });
   /* 단계 탭 — 한 줄에 다 들어오고 잘리지 않는지 */
   const st = document.getElementById('stages'), sx = R(st);
   const btns = [...st.querySelectorAll('button')];
