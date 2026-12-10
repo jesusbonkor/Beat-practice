@@ -145,6 +145,22 @@ with sync_playwright() as p:
     check('악기 이조', sop['hz'] > alto['hz'] * 1.2,
           '알토 %.0fHz · 소프라노 %.0fHz' % (alto['hz'], sop['hz']))
 
+    # 4b) 음높이 — 온음계 단이 반음 간격으로 정확히 옮겨지는지 (도레미파솔라시도)
+    page.evaluate("window.__rb.setInst('alto')")
+    semis = page.evaluate("() => [-2,-1,0,2,4,5,7,9,12].map(s => window.__rb.stepToMidi(s))")
+    check('음높이 매핑', semis == [60, 62, 64, 67, 71, 72, 76, 79, 84], '도레미파솔라시도 = %s' % semis)
+
+    # 4c) 멜로디 실음 — 비행기 첫 음 미(E4)를 알토로 = 55 (196Hz)
+    bi = page.evaluate("() => { const P=window.__rb.pages; let r=-1; P.forEach((p,i)=>{ if(p.lesson.no===2 && p.item.kind==='song' && p.item.title==='비행기') r=i; }); return r; }")
+    page.evaluate('n => window.__rb.go(n)', bi)
+    page.wait_for_timeout(200)
+    page.evaluate('window.__rb.start()')
+    page.wait_for_timeout(4400)
+    mel = page.evaluate(PEAK)
+    page.evaluate('window.__rb.stop()')
+    check('멜로디 실음', 188 < mel['hz'] < 204, '미(E4)→알토 실음 %.0fHz (기대 196Hz)' % mel['hz'])
+    page.wait_for_timeout(120)
+
     # 5) 반복(같이) — 2마디(8박) 곡이 8초 뒤에도 계속
     page.evaluate("window.__rb.setInst('alto')")
     page.evaluate("window.__rb.go(0)")

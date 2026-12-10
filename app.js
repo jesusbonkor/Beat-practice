@@ -29,7 +29,13 @@
   var MIDI0 = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   var G_TONE = 67;
 
-  function stepToMidi(step) { return 64 + step; }
+  /* 온음계 단(E4=0) → 실제 음높이: E F G A B C D … 반음 간격 */
+  var SEMI = [0, 1, 3, 5, 7, 8, 10];
+  function stepToMidi(step) {
+    var oct = Math.floor(step / 7);
+    var idx = step - oct * 7;
+    return 64 + SEMI[idx] + 12 * oct;
+  }
   function midiOfName(n) { var m = /^([A-G])(-?\d)$/.exec(n); return MIDI0[m[1]] + (parseInt(m[2], 10) + 1) * 12; }
 
   /* ─────────── 화면 데이터 ─────────── */
@@ -805,6 +811,7 @@
     state: state, A: A, pages: pages, lessons: LESSONS, data: DATA,
     go: go, goLesson: goLesson, start: function () { return startPlay(curPage()); },
     stop: function () { stopPlay(true); }, score: RBScore, cur: curPage,
-    setInst: setInst, isDone: isDone, pageId: pageId
+    setInst: setInst, isDone: isDone, pageId: pageId,
+    stepToMidi: stepToMidi, soundMidi: function (step) { return stepToMidi(step) - curInst().tr; }
   };
 })();
