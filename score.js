@@ -25,6 +25,50 @@
      갈고리·빔도 같은 값을 기둥 끝으로 쓴다. */
   var STEM_MUL = 3.4 * 1.20;
 
+  /* ── 음표 머리 치수 (오선 한 칸 s 의 배수) ──
+     서양악보 규격대로 머리 세로 높이가 한 칸(1.0 s)보다 조금 작아야
+     칸에 놓인 음표가 위아래 오선 줄을 덮지 않는다.
+     돌린(-20°) 타원의 세로 지름 = 2·√((rx·sin)² + (ry·cos)²),
+     2분음표는 테두리(stroke 1.2)까지 더해 0.94 s 안에 들어간다. */
+  var HEAD_RX = 0.60;      /* 가로 반지름 */
+  var HEAD_RY = 0.35;      /* 세로 반지름 → 돌린 높이 0.775 s, 테두리까지 0.933 s */
+  var HEAD_TILT = 20;      /* 기울기(도) — 오른쪽으로 살짝 기울인다 */
+  var STEM_HW = 0.95;      /* 기둥 굵기 1.9 의 절반 (SVG 단위) */
+
+  /* 돌린 타원의 가로·세로 반지름 */
+  function headHalf(s) {
+    var a = -HEAD_TILT * Math.PI / 180;
+    var c = Math.cos(a), sn = Math.sin(a);
+    var rx = HEAD_RX * s, ry = HEAD_RY * s;
+    return {
+      w: Math.sqrt(rx * rx * c * c + ry * ry * sn * sn),
+      h: Math.sqrt(rx * rx * sn * sn + ry * ry * c * c)
+    };
+  }
+
+  /* 음표 머리에서 기둥이 붙는 x — 머리 오른쪽(위 기둥)·왼쪽(아래 기둥) 모서리 */
+  function stemX(cx, up, s) {
+    var off = headHalf(s).w - STEM_HW;
+    return cx + (up ? off : -off);
+  }
+
+  /* 기둥이 머리에 닿는 y — 머리 테두리에서 시작해 안쪽으로 파고들지 않는다 */
+  function headEdgeY(cy, up, s, dx) {
+    var a = -HEAD_TILT * Math.PI / 180;
+    var c = Math.cos(a), sn = Math.sin(a);
+    var rx = HEAD_RX * s, ry = HEAD_RY * s;
+    var P = 1 / (rx * rx), Q = 1 / (ry * ry);
+    var A = P * sn * sn + Q * c * c;
+    var B = 2 * dx * sn * c * (P - Q);
+    var C = dx * dx * (P * c * c + Q * sn * sn) - 1;
+    var disc = B * B - 4 * A * C;
+    if (disc < 0) return 0;
+    var sq = Math.sqrt(disc);
+    var y1 = (-B - sq) / (2 * A), y2 = (-B + sq) / (2 * A);
+    var y = up ? Math.min(y1, y2) : Math.max(y1, y2);
+    return isNaN(y) ? 0 : y;
+  }
+
   /* 갈고리가 붙는 음표인가 (8분·점8분·16분·셋잇단) */
   function isFlagged(d) {
     return Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02 || Math.abs(d - 0.25) < 0.02 ||
@@ -85,8 +129,8 @@
      안쪽은 비어 있어 오선 줄이 머리 가운데로 그대로 지나간다. */
   function head(cx, cy, hollow, s, whole) {
     if (whole) {
-      var wx = 1.26 * s, wy = 0.70 * s;      /* 바깥 타원 — 기울이지 않은 넓은 타원 */
-      var ix = 0.88 * s, iy = 0.36 * s;      /* 안쪽 렌즈 구멍 — 위아래로 넉넉히 */
+      var wx = 0.92 * s, wy = 0.47 * s;      /* 바깥 타원 — 한 칸(0.94 s) 안에 드는 납작한 타원 */
+      var ix = 0.62 * s, iy = 0.26 * s;      /* 안쪽 렌즈 구멍 */
       var wd = 'M' + (-wx).toFixed(2) + ' 0' +
         'A' + wx.toFixed(2) + ' ' + wy.toFixed(2) + ' 0 1 0 ' + wx.toFixed(2) + ' 0' +
         'A' + wx.toFixed(2) + ' ' + wy.toFixed(2) + ' 0 1 0 ' + (-wx).toFixed(2) + ' 0Z' +
@@ -95,19 +139,20 @@
         'A' + ix.toFixed(2) + ' ' + iy.toFixed(2) + ' 0 0 1 ' + (-ix).toFixed(2) + ' 0Z';
       return '<path class="nw" fill-rule="evenodd" transform="translate(' + cx.toFixed(1) + ',' + cy.toFixed(1) + ')" d="' + wd + '"/>';
     }
-    var rx = 1.06 * s, ry = 0.77 * s;
+    var rx = HEAD_RX * s, ry = HEAD_RY * s;
     return '<ellipse class="nh' + (hollow ? ' hollow' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
-      '" rx="' + rx.toFixed(1) + '" ry="' + ry.toFixed(1) + '" transform="rotate(-18 ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
+      '" rx="' + rx.toFixed(2) + '" ry="' + ry.toFixed(2) + '" transform="rotate(-' + HEAD_TILT + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
   }
 
   function stem(cx, cy, up, s, len) {
-    var x = cx + (up ? 0.95 * s : -0.95 * s);
+    var x = stemX(cx, up, s);
+    var y1 = cy + headEdgeY(cy, up, s, x - cx);
     var y2 = cy + (up ? -len : len);
-    return '<line class="stem" x1="' + x.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+    return '<line class="stem" x1="' + x.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
   }
 
   function flags(cx, cy, up, s, count) {
-    var x = cx + (up ? 0.95 * s : -0.95 * s);
+    var x = stemX(cx, up, s);
     var y = cy + (up ? -STEM_MUL * s : STEM_MUL * s);
     var out = '';
     for (var i = 0; i < count; i++) {
@@ -119,7 +164,7 @@
   }
 
   function dot(cx, cy, s) {
-    return '<circle class="ndot" cx="' + (cx + 0.95 * s).toFixed(1) + '" cy="' + (cy - (cy % 1 === 0 ? 0.5 : 0)).toFixed(1) + '" r="' + (0.19 * s).toFixed(1) + '"/>';
+    return '<circle class="ndot" cx="' + (cx + headHalf(s).w + 0.34 * s).toFixed(1) + '" cy="' + (cy - (cy % 1 === 0 ? 0.5 : 0)).toFixed(1) + '" r="' + (0.16 * s).toFixed(1) + '"/>';
   }
 
   /* ── 쉼표 ──
@@ -336,10 +381,10 @@
         if (Math.abs(d - 3) < 0.02) hollow = true;
         g += head(cx, cy, hollow, s, Math.abs(d - 4) < 0.02);
         if (!isR && c.step <= -2) {
-          g += '<line class="sf-ledger" x1="' + (cx - 1.6 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 1.6 * s).toFixed(1) + '" y2="' + cy + '"/>';
+          g += '<line class="sf-ledger" x1="' + (cx - 0.87 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 0.87 * s).toFixed(1) + '" y2="' + cy + '"/>';
         }
         if (!isR && c.step >= 8) {
-          g += '<line class="sf-ledger" x1="' + (cx - 1.6 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 1.6 * s).toFixed(1) + '" y2="' + cy + '"/>';
+          g += '<line class="sf-ledger" x1="' + (cx - 0.87 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 0.87 * s).toFixed(1) + '" y2="' + cy + '"/>';
         }
         if (Math.abs(d - 4) < 0.02) {
           /* 온음표: 기둥 없음 */
@@ -358,9 +403,9 @@
           g += stem(cx, cy, up, s, STEM_MUL * s);
         }
         if (Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02) {
-          g += '<circle class="ndot" cx="' + (cx + 1.35 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.22 * s).toFixed(1) + '"/>';
+          g += '<circle class="ndot" cx="' + (cx + headHalf(s).w + 0.30 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.15 * s).toFixed(1) + '"/>';
         }
-        heads.push({ cx: cx, cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
+        heads.push({ cx: cx, sx: stemX(cx, up, s), cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
       }
       g += '</g>';
       notes += g;
@@ -406,13 +451,13 @@
     groups.forEach(function (grp) {
       var y = grp[0].up ? Math.min.apply(null, grp.map(function (h) { return h.cy; })) - STEM_MUL * s
         : Math.max.apply(null, grp.map(function (h) { return h.cy; })) + STEM_MUL * s;
-      beamSvg += '<line class="beam" x1="' + grp[0].cx.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' +
-        grp[grp.length - 1].cx.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+      beamSvg += '<line class="beam" x1="' + grp[0].sx.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' +
+        grp[grp.length - 1].sx.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
       var sixteen = grp.filter(function (h) { return h.count > 1; });
       if (sixteen.length) {
         var y2 = y + (grp[0].up ? 1.15 * s : -1.15 * s);
-        beamSvg += '<line class="beam thin" x1="' + sixteen[0].cx.toFixed(1) + '" y1="' + y2.toFixed(1) + '" x2="' +
-          sixteen[sixteen.length - 1].cx.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+        beamSvg += '<line class="beam thin" x1="' + sixteen[0].sx.toFixed(1) + '" y1="' + y2.toFixed(1) + '" x2="' +
+          sixteen[sixteen.length - 1].sx.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
       }
     });
 
