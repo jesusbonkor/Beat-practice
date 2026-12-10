@@ -174,6 +174,29 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  /* ── 글자 폭 재기 ──
+     박자 숫자·구음의 크기는 이웃 음표 사이 간격에 맞춰 줄이는데, 한글은 글자당
+     거의 한 칸(1 em)이라 "글자 수 × 0.72" 로 짐작하면 실제보다 좁게 잡혀
+     이웃 글자와 겹쳤다. 실제 글꼴로 재어 그만큼만 쓰게 한다. */
+  var _mctx = null, _mr = {};
+  function textRatio(txt) {
+    if (_mr.hasOwnProperty(txt)) return _mr[txt];
+    var r = String(txt).length * 0.72;
+    try {
+      if (!_mctx) {
+        var cv = document.createElement('canvas');
+        _mctx = cv.getContext('2d');
+      }
+      if (_mctx) {
+        _mctx.font = '800 100px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
+        var m = _mctx.measureText(String(txt)).width / 100;
+        if (m > 0.05) r = m;
+      }
+    } catch (e) { /* 재지 못하면 짐작값 */ }
+    _mr[txt] = r;
+    return r;
+  }
+
   /* ── 음표 머리 ──
      채운 머리는 기울인 타원, 2분음표는 같은 타원에 안쪽 구멍을 evenodd로 뚫은
      고리(테두리 대신 채움) — 테두리 굵기를 빼지 않아도 되므로 채운 머리와
@@ -319,10 +342,16 @@
 
   /* 음표 하나가 차지하는 가로 폭 (중심에서 왼쪽/오른쪽) */
   function glyphExtent(c, d, s, type) {
-    var L = 1.25 * s + 0.8, R = 1.25 * s + 0.8;   /* 음표 머리 반폭(돌린 타원 + 테두리) */
+    /* 머리 실제 반폭 + 여유 — 예전 1.25 s 는 머리(0.6 s)의 두 배가 넘어 마디마다
+       자리를 지나치게 많이 잡았다(그 탓에 악보를 크게 그릴 수 없었다).
+       다만 길이가 같은 음표들이 고르게 늘어서도록 모든 음표에 같은 값으로 준다 —
+       음표마다 다르면 어떤 음표는 벌어지고 어떤 음표는 붙어 보인다. */
+    var hw = 0.95 * s + 0.8;
+    var L = hw, R = hw;
     var nv = noteValue(d);
     var flagged = nv.flags > 0;
     var dotted = nv.dotted;
+    if (nv.whole) { L = R = 1.02 * s + 0.8; }   /* 온음표는 머리가 넓다 */
     if (c.rest) {
       var rs = type === 'staff';
       if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, restDotRight(0.75 * s, s, rs) + 0.5); }   /* 가로 쉼표 · 키운 점 */
@@ -334,7 +363,7 @@
       if (flagged) R = Math.max(R, flagRight(s, type));  /* 갈고리 */
       if (dotted) R = Math.max(R, dotRight(s, type) + 0.5);   /* 키운 점 */
       if (type === 'staff' && (c.step <= -2 || c.step >= 8)) {
-        L = Math.max(L, 1.72 * s); R = Math.max(R, 1.72 * s);   /* 덧줄 */
+        L = Math.max(L, 0.87 * s + 0.8); R = Math.max(R, 0.87 * s + 0.8);   /* 덧줄 — 줄 길이만큼 */
       }
     }
     return { L: L, R: R };
@@ -467,6 +496,7 @@
     /* ── 가로 자리 계산 ──
        마디마다 [왼쪽 벽 … 오른쪽 벽] 안에서
        음표 잉크(머리·점·갈고리·덧줄)가 마디줄에 닿지 않게 최소 간격을 지키며 배치한다. */
+    var tight = false;      /* 음표 사이 최소 간격으로도 자리가 모자라 빽빽하게 밀어 넣었는가 */
     var gx = cells.map(function (c) {
       var d = Math.round(c.dur * 12) / 12;
       var e = glyphExtent(c, d, s, type);
@@ -500,6 +530,7 @@
         var f = Math.max(0.2, span / gsum);
         for (i = 0; i < gaps.length; i++) gaps[i] *= f;
         squeezed = true;
+        tight = true;
       }
       /* 음표는 제 박 자리(그 음표·쉼표가 차지하는 길이)의 한가운데에 놓아
          마디 폭 전체에 박자 비율대로 고르게 퍼지게 한다 — 앞쪽에 몰리거나
@@ -667,15 +698,18 @@
       var lab = beatLabel(c.t, c.rest);
       if (c.rest && gap < 22) lab = lab.replace(/[()]/g, '');
       var lyr = lyricOf(c.dur, c.rest, melody ? c.step : null);
-      var fsN = Math.min(fsNMax, gap / (Math.max(1, lab.length) * 0.72));
-      var fsL = Math.min(fsLMax, gap / (Math.max(1, lyr.length) * 0.72));
-      fsN = Math.max(wide ? 0.62 * s : 7.5, fsN);
-      fsL = Math.max(wide ? 0.66 * s : 7.5, fsL);
-      var labW = lab.length * fsN * 0.55;
+      /* 글자 폭은 실제 글꼴로 재어 맞춘다 — 한글은 글자당 거의 한 칸(1 em)이라
+         글자 수로 짐작하면 이웃 글자와 겹쳤다(2026-12-11 목사님 지적). */
+      var wN = textRatio(lab), wL = textRatio(lyr);
+      var fsN = Math.min(fsNMax, gap * 0.92 / Math.max(0.4, wN));
+      var fsL = Math.min(fsLMax, gap * 0.92 / Math.max(0.4, wL));
+      fsN = Math.max(wide ? 0.62 * s : 6.6, fsN);
+      fsL = Math.max(wide ? 0.66 * s : 6.6, fsL);
+      var labW = wN * fsN;
       var nx0 = Math.max(cx, 4 + labW / 2);
       nums += '<text class="bnum' + (c.rest ? ' rest-t' : '') + '" x="' + nx0.toFixed(1) + '" y="' + ny +
         '" font-size="' + fsN.toFixed(1) + '">' + esc(lab) + '</text>';
-      var lyrW = lyr.length * fsL * 0.52;
+      var lyrW = wL * fsL;
       var lx = Math.max(cx, 4 + lyrW / 2);
       lyric += '<text class="lyr' + (c.rest ? ' rest-t' : '') + '" x="' + lx.toFixed(1) + '" y="' + (ny + fsL * 1.18).toFixed(1) + '" font-size="' + fsL.toFixed(1) + '">' +
         esc(lyr) + '</text>';
@@ -759,7 +793,7 @@
 
     var svg = '<svg class="sys" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
       body + notes + beamSvg + tup + nums + lyric + '</svg>';
-    return { svg: svg, height: H };
+    return { svg: svg, height: H, tight: tight };
   }
 
   global.RBScore = { system: system, nameOf: nameOf, solfaOf: solfaOf, W: W };

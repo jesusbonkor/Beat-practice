@@ -158,8 +158,8 @@ ol,ul{padding:0;list-style:none}
   -webkit-mask-image:linear-gradient(#000 calc(100% - 20px),transparent 100%);
           mask-image:linear-gradient(#000 calc(100% - 20px),transparent 100%);
 }
-.score-wrap svg.sys{display:block;width:100%;height:auto;max-width:100%;flex:0 0 auto}
-.score-inner{margin:auto 0;width:100%}
+.score-wrap svg.sys{display:block;width:100%;height:auto;max-width:100%;flex:0 0 auto;scroll-snap-align:start}
+.score-inner{margin:0;width:100%}
 .practice-steps{flex:0 0 auto;margin:5.6px 4.8px 1.6px;font-size:10.6px;line-height:1.35;color:var(--muted);text-align:center;word-break:keep-all}
 .practice-steps b{color:var(--cobalt-d)}
 .score-note{flex:0 0 auto;margin:5.6px 4.8px 1.6px;font-size:10.9px;line-height:1.35;color:var(--muted);text-align:center;word-break:keep-all}
@@ -395,13 +395,9 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .ex-no{font-size:10px;white-space:nowrap}
   .ex-guide,.checks,.status,.lamps,.ex-tip,.practice-steps,.score-note{display:none}
   .score-wrap{grid-area:score;min-height:0;padding:0;border-radius:6px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
-    display:block;scroll-snap-type:y mandatory;
+    display:block;scroll-snap-type:y proximity;
     -webkit-mask-image:none;mask-image:none}
-  .score-inner{margin:0;height:100%;display:block;overflow:visible}
-  /* 한 쪽에 두 단 — 쪽 높이를 칸에 꼭 맞춰 쪽 단위로 딱 넘어간다(중간이 반 토막 나지 않게) */
-  .score-page{height:100%;display:flex;flex-direction:column;justify-content:center;gap:5px;
-    scroll-snap-align:start;scroll-snap-stop:always;flex:0 0 auto}
-  .score-wrap svg.sys{flex:0 0 auto;width:100%;height:auto;max-height:none;margin:0 auto}
+  .score-inner{margin:0;display:block;overflow:visible}
   .controls{grid-area:ctrls;justify-content:center;gap:2px}
   /* 좁은 조작 기둥 — 듣기와 반복을 위아래로 놓아 이름이 잘리지 않게 한다 */
   .play-row{flex-direction:column;gap:2px;align-items:stretch}
@@ -495,43 +491,61 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
    악보는 카드·악보 칸 여백을 걷어 화면 폭을 거의 다 쓰게 한다. */
 @media (orientation:portrait) and (max-width:480px){
   .practice{padding-left:4px;padding-right:4px}
-  .card{padding:5px 5px 4px;gap:2px;border-radius:12px}
-  .practice.tight .card,.practice.tighter .card{padding:5px 4px 4px}
+  .card{padding:4px 5px 4px;gap:2px;border-radius:12px}
+  .practice.tight .card,.practice.tighter .card{padding:4px 4px 3px}
   .score-wrap{padding:0;border-radius:9px;scroll-snap-type:y proximity}
   .score-wrap svg.sys{scroll-snap-align:start}
   .practice.tight .score-wrap,.practice.tighter .score-wrap{padding:0}
 
+  /* 최상부 두 줄(내비게이션·단계) — 악보에 자리를 주도록 납작하게 (2026-12-11 목사님 지적) */
+  .topbar{padding:0 0 2px;gap:2px}
+  .tb-btn{min-height:26px;padding:0 6px;font-size:11.2px}
+  .tb-progress{font-size:12.2px}
+  .tb-progress b{font-size:13.6px}
+  .stages{padding-bottom:1px;gap:3px}
+  .checks{gap:3px}
+  .checks button{min-height:24px;font-size:10.6px}
+
   /* 빠르기·단계 줄도 납작하게 */
-  .stages{gap:3px}
-  .stages button{flex:1 1 auto;min-width:0;min-height:0;height:24px;padding:0 4px;font-size:11px;
+  .stages button{flex:1 1 auto;min-width:0;min-height:0;height:21px;padding:0 4px;font-size:10.6px;
     overflow:hidden;text-overflow:clip;line-height:1.05}
   .stages .st-full{display:none}
   .stages .st-short{display:inline}
-  /* 상태 줄 — 글자가 커지면 두 줄까지 보이고 넘치면 말줄임(한 줄로 자르면 뜻이 잘린다) */
-  .status{height:auto;max-height:2.8em;line-height:1.3;font-size:10.5px;white-space:normal;
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  /* 카드 머리도 한 줄이라도 더 악보에 */
+  .card-head{margin:0}
+  .stage-badge{font-size:10.4px;padding:0.6px 6px}
+  .ex-no{font-size:10.8px;line-height:1.12}
+  .ex-title{font-size:15.4px;line-height:1.12}
+  .ex-guide{font-size:11.4px}
+  .tempo{font-size:10.4px}
+  /* 상태 줄 — 한 줄로. 두 줄로 접히면 글자가 커졌을 때 아랫줄이 잘려 보인다.
+     안쪽(#statusTxt)도 폭을 넘지 않게 잘라 카드 밖으로 삐져나가지 않게 한다. */
+  .status{height:1.5em;max-height:1.5em;line-height:1.5;font-size:10.5px;white-space:nowrap;
+    display:block;overflow:hidden;text-overflow:ellipsis}
+  .status>span{display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;vertical-align:top}
   .lamps{gap:7px;padding:0}
-  .lamps i{width:16px;height:16px;font-size:9px}
+  .lamps i{width:15px;height:15px;font-size:8.6px}
   .ex-tip{padding:2px 6px}
 
   /* 단추 두 줄 — 듣기 / 반복 · 60|72 / 메트로놈 */
   .controls{gap:2px}
   .play-row{gap:2px}
-  .play-btn{min-height:0;height:26px;font-size:12.2px;border-radius:9px;gap:4px;
+  .play-btn{min-height:0;height:24px;font-size:11.8px;border-radius:9px;gap:4px;
     box-shadow:0 2px 0 var(--cobalt-d),0 3px 7px rgba(31,95,216,.18)}
   .play-btn .pb-txt{white-space:nowrap;line-height:1}
-  .rep-btn{width:36px;border-radius:9px;font-size:8.2px;gap:0}
-  .rep-btn .ri{font-size:11.5px}
+  .rep-btn{width:34px;border-radius:9px;font-size:8px;gap:0}
+  .rep-btn .ri{font-size:11px}
   .ctrl-row{gap:2px;flex-wrap:nowrap}
   .seg{border-radius:9px}
-  .seg button{min-height:0;height:21px;padding:0 10px;font-size:10.8px}
-  .toggle{min-height:0;height:21px;border-radius:9px;font-size:10.2px;min-width:0;flex:1 1 auto}
+  .seg button{min-height:0;height:20px;padding:0 9px;font-size:10.4px}
+  .toggle{min-height:0;height:20px;border-radius:9px;font-size:9.8px;min-width:0;flex:1 1 auto}
   .tg-box{width:12px;height:12px;border-radius:3px;font-size:8px}
 
-  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:26px;font-size:12.2px}
+  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:24px;font-size:11.8px}
   .pager{padding-top:1px}
-  .pg-btn{min-height:0;height:29px;font-size:11.4px;padding:0 11px}
-  .practice.tighter .pg-btn{min-height:0;height:27px}
+  .pg-btn{min-height:0;height:27px;font-size:11.4px;padding:0 11px}
+  .practice.tighter .pg-btn{min-height:0;height:25px}
 }
 
 /* 단계 탭 — 폰에서는 '1단계' 대신 숫자만 (아홉 단계도 한 줄에 다 들어가게) */

@@ -27,6 +27,9 @@
   단계 탭이 한 줄에 다 들어오는지(세로 360×740·가로 760×360, 글자 1.45배 포함)
 - 다단 악보 — '밀어 보세요' 배지 없이 악보가 칸을 꽉 채워 크게 그려지는지,
   재생 중 지금 연주하는 단으로 악보가 저절로 따라오는지
+- 세로·가로 할 것 없이 악보 칸에는 언제나 딱 두 단(1단·2단) — 1단만 보이고 아래가
+  텅 비는 일이 없는지(181화면 전수), 단을 넘기면 지금 단 + 다음 단이 함께 보이는지
+  (2026-12-11 목사님 지시: "악보는 다음 줄이 미리 표시되어야 연주할 수 있다")
 - 이전/다음·단계 이동·과 이동·체크 저장·새로고침 뒤 복원
 """
 import os, sys, json
@@ -67,14 +70,18 @@ ENGRAVE = r"""
     svgs.forEach((svg, si) => {
       const vb = svg.viewBox.baseVal;
       const sr = svg.getBoundingClientRect();
-      const k = sr.width / vb.width;
+      /* SVG 는 칸 높이에 맞춰 viewBox 를 가운데 놓는다(preserveAspectRatio) —
+         글자가 그려지는 실제 시작자리를 되짚어야 좌표가 맞는다 */
+      const k = Math.min(sr.width / vb.width, sr.height / vb.height);
       if (!k) return;
+      const cw = vb.width * k, ch = vb.height * k;
+      const ox = sr.left + (sr.width - cw) / 2, oy = sr.top + (sr.height - ch) / 2;
       systems++;
       const box = el => {
         const r = el.getBoundingClientRect();
         const h = sw(el) / 2;
-        return { x0: (r.left - sr.left) / k - h, y0: (r.top - sr.top) / k - h,
-                 x1: (r.right - sr.left) / k + h, y1: (r.bottom - sr.top) / k + h };
+        return { x0: (r.left - ox) / k - h, y0: (r.top - oy) / k - h,
+                 x1: (r.right - ox) / k + h, y1: (r.bottom - oy) / k + h };
       };
       /* 머리 하나의 그려진 크기·중심 — 타원(채운 머리·2분 고리)은 rx·ry·기울기로,
          온음표는 getBBox 로 잰다. getBBox 는 요소 자신의 transform 을 빼고 주므로 직접 계산한다. */
@@ -404,33 +411,25 @@ CARDCHECK = r"""
     if (b.scrollWidth > b.clientWidth + 1) out.push(['단계탭 글자 잘림', b.innerText.trim(), b.scrollWidth, b.clientWidth]);
   });
   if (st.scrollWidth > st.clientWidth + 1) out.push(['단계탭 넘침', st.scrollWidth, st.clientWidth]);
-  /* 악보 — 칸을 꽉 채워 크게 그려지는지, 밀어 보세요 배지가 없는지
-     · 가로: 한 쪽(두 단)에 한 마디씩 — 쪽이 칸을 꽉 채우고 단마다 칸 폭의 절반 이상
-     · 세로: 단이 칸 폭을 거의 다 쓰거나, 칸 높이에 맞춰 줄어든 단만 허용 */
+  /* 악보 — 칸에 딱 두 단(1단·2단)이 꽉 차 보이는지, 밀어 보세요 배지가 없는지
+     · 모든 단이 칸 폭을 거의 다 쓴다
+     · 처음 자리에서 정확히 두 단이 다 보인다(한 단짜리 곡은 한 단)
+     · 보이는 단들이 칸 높이의 85% 이상을 채운다 */
   const sw = document.getElementById('scoreWrap'), swr = R(sw);
   if (document.querySelector('.score-more')) out.push(['밀어 보세요 배지 남음']);
-  const pgs = [...sw.querySelectorAll('.score-page')];
-  if (pgs.length) {
-    pgs.forEach((pg, i) => {
-      const list = [...pg.querySelectorAll('svg.sys')];
-      if (list.length > 2) out.push(['한 쪽에 세 단', i, list.length]);
-      let need = 0, wide = 0;
-      list.forEach(s => { const r = R(s); need += r.height; wide = Math.max(wide, r.width); });
-      if (need < swr.height * 0.84) out.push(['쪽이 작음', i, Math.round(need), Math.round(swr.height)]);
-      if (wide < swr.width * 0.55) out.push(['악보 좁음', i, Math.round(wide), Math.round(swr.width)]);
-      list.forEach((s, j) => {
-        const r = R(s);
-        if (r.height > swr.height * 0.62) out.push(['한 단이 큼', i, j, Math.round(r.height), Math.round(swr.height)]);
-        if (j && r.top < R(list[j - 1]).bottom - 1) out.push(['단이 겹침', i, j]);
-      });
-    });
-  } else {
-    [...sw.querySelectorAll('svg.sys')].forEach((s, i) => {
+  const sysSvg = [...sw.querySelectorAll('svg.sys')];
+  if (sysSvg.length) {
+    sysSvg.forEach((s, i) => {
       const r = R(s);
-      const narrow = r.width < swr.width * 0.9;
-      const shortEnough = r.height >= swr.height - 3;    /* 세로에 맞춰 폭을 줄인 경우는 봐준다 */
-      if (narrow && !shortEnough) out.push(['악보 작음', i, Math.round(r.width), Math.round(swr.width), Math.round(r.height), Math.round(swr.height)]);
+      if (r.width < swr.width * 0.9) out.push(['악보 좁음', i, Math.round(r.width), Math.round(swr.width)]);
     });
+    const vis = sysSvg.filter(s => { const r = R(s); return r.top >= swr.top - 2 && r.bottom <= swr.bottom + 2; });
+    const want = Math.min(2, sysSvg.length);
+    if (vis.length !== want) out.push(['한 화면 단 수', vis.length, want, sysSvg.length]);
+    if (sysSvg.length >= 2 && vis.length) {
+      const span2 = R(vis[vis.length - 1]).bottom - R(vis[0]).top;
+      if (span2 < swr.height * 0.85) out.push(['악보가 칸을 덜 채움', Math.round(span2), Math.round(swr.height)]);
+    }
   }
   return out;
 }
@@ -577,14 +576,97 @@ with sync_playwright() as p:
         fol2 = page.evaluate("""() => {
             const b = document.getElementById('scoreWrap');
             const svgs = [...b.querySelectorAll('svg.sys')];
-            const s = svgs[svgs.length - 1];
-            const br = b.getBoundingClientRect(), sr = s.getBoundingClientRect();
+            const br = b.getBoundingClientRect();
+            const last = svgs[svgs.length - 1], prev = svgs[svgs.length - 2];
+            const lr = last.getBoundingClientRect();
             return { top: Math.round(b.scrollTop),
-                     vis: sr.top >= br.top - 3 && sr.bottom <= br.bottom + 3 };
+                     vis: lr.top >= br.top - 3 && lr.bottom <= br.bottom + 3,
+                     prevVis: !prev || (() => { const r = prev.getBoundingClientRect();
+                       return r.top >= br.top - 3 && r.bottom <= br.bottom + 3; })() };
         }""")
-        check('재생 따라가기 ' + tag, fol['sys'] < 2 or fol2['vis'] or fol2['top'] > fol['start'] + 4,
-              '단 %d · 처음 %d → 따라간 뒤 %d (마지막 단 보임 %s)' % (fol['sys'], fol['start'], fol2['top'], fol2['vis']))
+        check('재생 따라가기 ' + tag, fol['sys'] < 2 or (fol2['vis'] and fol2['prevVis']),
+              '단 %d · 처음 %d → 따라간 뒤 %d (끝 단 보임 %s · 앞 단 보임 %s)' %
+              (fol['sys'], fol['start'], fol2['top'], fol2['vis'], fol2['prevVis']))
         check('JS 오류(전수) ' + tag, not errs, str(errs[:2]))
+        ctx.close()
+
+    # ── 1.6 세로 — 언제나 딱 두 단, 1단만 보이고 아래가 텅 비는 일 없음 (181화면 전수) ──
+    TWOSYS = r"""
+() => {
+  const b = document.getElementById('scoreWrap'), br = b.getBoundingClientRect();
+  const list = [...b.querySelectorAll('svg.sys')];
+  if (!list.length) return [['악보 없음']];
+  const out = [], vis = [], part = [];
+  list.forEach((s, j) => {
+    const r = s.getBoundingClientRect();
+    if (r.top >= br.top - 2 && r.bottom <= br.bottom + 2) vis.push(j);
+    else {
+      const ov = Math.min(r.bottom, br.bottom) - Math.max(r.top, br.top);
+      if (ov > 6) part.push([j, Math.round(ov)]);
+    }
+    if (r.width < br.width * 0.9) out.push(['악보 좁음', j, Math.round(r.width), Math.round(br.width)]);
+  });
+  const want = Math.min(2, list.length);
+  if (vis.length !== want) out.push(['한 화면 단 수', vis.length, want, list.length]);
+  if (part.length) out.push(['반쯤 걸친 단', part]);
+  if (list.length >= 2 && vis.length === 2) {
+    const span2 = list[vis[1]].getBoundingClientRect().bottom - list[vis[0]].getBoundingClientRect().top;
+    if (span2 < br.height * 0.85) out.push(['악보가 칸을 덜 채움', Math.round(span2), Math.round(br.height)]);
+  }
+  return out.length ? out : null;
+}
+"""
+    for (W, H, z, tg) in [(360, 740, 1.45, '세로 360×740 글자1.45'), (360, 740, 1.0, '세로 360×740'),
+                          (360, 620, 1.45, '세로 360×620 글자1.45'), (280, 560, 1.45, '세로 280×560 글자1.45')]:
+        ctx = b.new_context(viewport={'width': W, 'height': H}, locale='ko-KR')
+        page = ctx.new_page()
+        errs = []
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        page.goto(BASE, wait_until='load')
+        page.wait_for_timeout(300)
+        page.click('#coverStart')
+        page.wait_for_timeout(250)
+        if z != 1.0:
+            page.evaluate(ZOOM, z)
+            page.wait_for_timeout(150)
+            page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+            page.wait_for_timeout(400)
+        total = page.evaluate('window.__rb.pages.length')
+        bads = []
+        for i in range(total):
+            page.evaluate('n => window.__rb.go(n)', i)
+            page.wait_for_timeout(14)
+            o = page.evaluate(TWOSYS)
+            if o:
+                bads.append((i, page.evaluate('window.__rb.cur().lesson.no'),
+                             page.evaluate('window.__rb.cur().item.title'), o[:2]))
+        check('딱 두 단·빈 여백 없음 %d화면 ' % total + tg, not bads, str(bads[:3]))
+        # 4단 곡 — 1단 연주 중 [1,2], 2단으로 넘어가면 [2,3], 3단이면 [3,4]
+        page.evaluate("""() => { const P = window.__rb.pages; let i = -1;
+            P.forEach((p, k) => { if (p.item.title === '디스 올드 맨 점리듬' && p.systems.length >= 4 && i < 0) i = k; });
+            window.__rb.go(i); }""")
+        page.wait_for_timeout(300)
+        nS = page.evaluate('window.__rb.cur().systems.length')
+        W3 = []
+        for ci in range(1, nS):
+            page.evaluate("i => window.__rb.follow(window.__rb.cur().systems[i].index0)", ci)
+            page.wait_for_timeout(800)
+            W3.append(page.evaluate("""(i) => {
+                const b = document.getElementById('scoreWrap'), br = b.getBoundingClientRect();
+                const list = [...b.querySelectorAll('svg.sys')];
+                const vis = list.map((s, j) => { const r = s.getBoundingClientRect();
+                  return (r.top >= br.top - 2 && r.bottom <= br.bottom + 2) ? j : -1; }).filter(j => j >= 0);
+                return { cur: i, vis: vis };
+            }""", ci))
+        ok3 = all(sorted(o['vis']) == [min(o['cur'], nS - 2), min(o['cur'], nS - 2) + 1] for o in W3)
+        check('다음 단 미리 보임(세로) ' + tg, nS < 2 or ok3, '%d단 %s' % (nS, W3))
+        # 멈추면 [1단, 2단]으로 돌아오는지
+        if nS >= 3:
+            page.evaluate('window.__rb.stop()')
+            page.wait_for_timeout(900)
+            back = page.evaluate("() => Math.round(document.getElementById('scoreWrap').scrollTop)")
+            check('정지하면 첫 단으로 ' + tg, back <= 2, 'scrollTop=%d' % back)
+        check('JS 오류(두 단) ' + tg, not errs, str(errs[:2]))
         ctx.close()
 
     # ── 2. 21과 전체 악보 조판 검사 (181화면) ──
@@ -646,8 +728,17 @@ with sync_playwright() as p:
                      g.querySelector('path.nw') || g.querySelector('.rest path, .rest rect, .rest-h');
         if (!head) return null;
         const r = head.getBoundingClientRect();
+        /* 잉크 끝은 머리만이 아니라 기둥·갈고리·점·빔까지 — 그것까지 마디줄과의 사이로 센다 */
+        let L = r.left, Rr = r.right;
+        g.querySelectorAll('ellipse, path, line, circle, rect').forEach(e => {
+          if ((e.getAttribute('class') || '') === 'band') return;
+          const q = e.getBoundingClientRect();
+          if (!q.width) return;
+          L = Math.min(L, q.left); Rr = Math.max(Rr, q.right);
+        });
         return { x: ((r.left + r.right) / 2 - sr.left) / k,
-                 l: (r.left - sr.left) / k, r: (r.right - sr.left) / k,
+                 l: (L - sr.left) / k, r: (Rr - sr.left) / k,
+                 rh: (r.right - sr.left) / k,
                  rest: !!g.querySelector('.rest, .rest-h'),
                  d: parseFloat(g.getAttribute('data-d')) || 0 };
       }).filter(Boolean);
@@ -681,23 +772,29 @@ with sync_playwright() as p:
           const mx = Math.max(...gaps), mn = Math.min(...gaps);
           if (mn > 0 && mx - mn > mwEst * 0.06) bad.gap.push([tag, 'm' + mStart, +mx.toFixed(1), +mn.toFixed(1)]);
         }
-        /* 마디 끝에 큰 빈 자리가 남지 않는지 — 음표 오른쪽 잉크에서 마디줄까지 */
+        /* 마디 끝에 큰 빈 자리가 남지 않는지 — 음표 오른쪽 잉크에서 마디줄까지
+           (2026-12-11d 음표 자리 폭을 실제 머리 크기에 맞게 줄여 마디 안 여백이
+            조금 늘었다 — 눈에 띄는 큰 빈 자리만 잡도록 여유를 5 로 둔다) */
         const b1 = bars.filter(b => b.x >= m[m.length - 1].x).shift();
         const b0 = bars.filter(b => b.x <= m[0].x).pop();
         /* 그 음표 길이만큼은 벌어져야 하므로 그만큼은 빈 자리로 봐준다 */
         if (b1 && mwEst) {
           const last2 = m[m.length - 1];
           const got = b1.x - last2.r;
-          let allow = ((last2.d / 2) / 4) * mwEst + mwEst * 0.06 - (last2.r - last2.x);
+          let allow = ((last2.d / 2) / 4) * mwEst + mwEst * 0.06 - (last2.rh - last2.x);
           if (last2.d < 0.99) allow += mwEst * 0.06 + 6;      /* 갈고리·빔이 마디줄에 닿지 않게 두는 여백 */
-          if (got > allow + 3.0) bad.edge.push([tag, 'm' + mStart, 'right', +got.toFixed(1), +allow.toFixed(1)]);
+          /* 마지막 겹세로줄 — 얇은 줄에서 두꺼운 줄까지의 자리만큼은 원래 빈 자리다 */
+          const nx = bars.find(b => b.x > b1.x + 0.5);
+          if (nx && nx.cls.indexOf('thick') >= 0 && nx.x - b1.x < 10) allow += nx.x - b1.x;
+          if (got > allow + 5.0) bad.edge.push([tag, 'm' + mStart, 'right', +got.toFixed(1), +allow.toFixed(1)]);
         }
         if (b0 && mwEst && mStart > 0) {
           const f0 = m[0];
           const got = f0.l - b0.x;
           const allow = ((f0.t + f0.d / 2) / 4) * mwEst + mwEst * 0.06 - (f0.x - f0.l);
-          if (got > allow + 3.0) bad.edge.push([tag, 'm' + mStart, 'left', +got.toFixed(1), +allow.toFixed(1)]);
+          if (got > allow + 5.0) bad.edge.push([tag, 'm' + mStart, 'left', +got.toFixed(1), +allow.toFixed(1)]);
         }
+        /* 마디 첫 음표 — 왼쪽 마디줄과의 사이도 머리 기준으로 본다 */
         mStart++;
       });
       /* 2분음표 고리 — 위아래 벽이 머리 높이의 28% 이상이어야 눈에 보인다 */
@@ -732,7 +829,7 @@ with sync_playwright() as p:
     check('2분음표 고리 두께(머리 보임)', nr == 0, '고리 %d개 중 얇음 %d %s' % (sp['rings'], nr, r))
     ctx.close()
 
-    # 가로 760×360 — 오른쪽 조작 기둥 22~25%, 악보 75~78%, 한 쪽에 한 마디씩 두 단
+    # 가로 760×360 — 오른쪽 조작 기둥 22~25%, 악보 75~78%, 화면마다 한 마디씩 두 단
     LANDSCAPE = r"""
 () => {
   const card = document.getElementById('card'), sw = document.getElementById('scoreWrap');
@@ -740,14 +837,13 @@ with sync_playwright() as p:
   const ctl = card.querySelector('.controls');
   const cr = R(card), sr = R(sw), tr = R(ctl);
   const frac = (a, b) => a / b;
-  const pages = [...document.querySelectorAll('.score-page')];
-  const inner = sr.width + tr.width + (R(sw.parentElement).width * 0) + 5;   /* 악보+기둥+사이 */
-  const out = { score: +frac(sr.width, inner).toFixed(3), ctl: +frac(tr.width, inner).toFixed(3),
-                pages: pages.length, perPage: pages.map(p => p.querySelectorAll('svg.sys').length),
-                sysW: +frac(R(sw.querySelector('svg.sys')).width, sr.width).toFixed(3),
-                fill: pages.map(p => { const l = [...p.querySelectorAll('svg.sys')];
-                  return +(l.reduce((s, e2) => s + R(e2).height, 0) / sr.height).toFixed(3); }) };
-  return out;
+  const sys = [...sw.querySelectorAll('svg.sys')];
+  const vis = sys.filter(s => { const r = R(s); return r.top >= sr.top - 2 && r.bottom <= sr.bottom + 2; });
+  const inner = sr.width + tr.width + 5;   /* 악보+기둥+사이 */
+  return { score: +frac(sr.width, inner).toFixed(3), ctl: +frac(tr.width, inner).toFixed(3),
+           sys: sys.length, vis: vis.length,
+           sysW: +frac(R(sys[0]).width, sr.width).toFixed(3),
+           fill: +(vis.reduce((s, e2) => s + R(e2).height, 0) / sr.height).toFixed(3) };
 }
 """
     for (W, H) in [(760, 360), (940, 440)]:
@@ -766,22 +862,25 @@ with sync_playwright() as p:
         check('오른쪽 기둥 22~25% · 악보 75~78% ' + tag,
               0.22 <= L['ctl'] <= 0.25 and 0.75 <= L['score'] <= 0.78,
               '악보 %s · 기둥 %s' % (L['score'], L['ctl']))
-        check('한 쪽에 한 마디씩 두 단 ' + tag,
-              L['pages'] == 4 and all(n == 2 for n in L['perPage']) and L['sysW'] >= 0.9,
-              '쪽 %d · 쪽마다 단 %s · 단 폭 %s' % (L['pages'], L['perPage'], L['sysW']))
-        check('쪽이 악보 칸을 꽉 채움 ' + tag, min(L['fill']) >= 0.86, str(L['fill']))
-        # 3~4마디로 넘어갈 때 쪽 단위로 딱 맞춰 스크롤되는지
-        page.evaluate("() => { const s = window.__rb.cur().systems; window.__rb.follow(s[2].index0); }")
-        page.wait_for_timeout(900)
-        P = page.evaluate("""() => { const b = document.getElementById('scoreWrap');
-            const ps = [...b.querySelectorAll('.score-page')];
-            const vis = ps.filter(p => { const r = p.getBoundingClientRect(), br = b.getBoundingClientRect();
-              return Math.abs(r.top - br.top) < 3; }).length;
-            return { top: Math.round(b.scrollTop), h: Math.round(b.clientHeight), vis: vis,
-                     sysVisible: ps.filter(p => { const r = p.getBoundingClientRect(), br = b.getBoundingClientRect();
-                        return r.top >= br.top - 3 && r.bottom <= br.bottom + 3; }).length }; }""")
-        check('쪽 단위로 딱 넘김 ' + tag, P['vis'] == 1 and P['sysVisible'] == 1 and
-              abs(P['top'] % max(1, P['h'])) <= 1, str(P))
+        check('한 화면에 한 마디씩 두 단 ' + tag,
+              L['sys'] == 8 and L['vis'] == 2 and L['sysW'] >= 0.9,
+              '단 %d · 보임 %d · 단 폭 %s' % (L['sys'], L['vis'], L['sysW']))
+        check('두 단이 악보 칸을 꽉 채움 ' + tag, L['fill'] >= 0.86, str(L['fill']))
+        # 2단으로 넘어가면 [2단, 3단], 3단으로 넘어가면 [3단, 4단] — 지금 단이 맨 위, 다음 단이 아래
+        W2 = []
+        for ci in [1, 2, 3]:
+            page.evaluate("i => window.__rb.follow(window.__rb.cur().systems[i].index0)", ci)
+            page.wait_for_timeout(800)
+            W2.append(page.evaluate("""(i) => {
+                const b = document.getElementById('scoreWrap');
+                const list = [...b.querySelectorAll('svg.sys')];
+                const br = b.getBoundingClientRect();
+                const vis = list.map((s, j) => { const r = s.getBoundingClientRect();
+                  return (r.top >= br.top - 2 && r.bottom <= br.bottom + 2) ? j : -1; }).filter(j => j >= 0);
+                return { cur: i, vis: vis, top: Math.round(b.scrollTop) };
+            }""", ci))
+        okw = all(sorted(o['vis']) == [min(o['cur'], L['sys'] - 2), min(o['cur'], L['sys'] - 2) + 1] for o in W2)
+        check('단을 넘기면 지금 단 + 다음 단 ' + tag, okw, str(W2))
         ctx.close()
 
     # ── 3. 동작 검사 (360×760) ──
