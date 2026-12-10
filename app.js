@@ -454,6 +454,7 @@
     el.card.scrollTop = 0;
     el.scoreWrap.scrollTop = 0;
     A.lastI = -999;
+    queueFit();          /* 화면마다 내용 높이가 달라 — 한 화면에 맞추기를 다시 계산 */
   }
 
   function renderSystems(p) {

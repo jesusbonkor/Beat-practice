@@ -98,11 +98,30 @@
     return isNaN(y) ? 0 : y;
   }
 
-  /* 갈고리가 붙는 음표인가 (8분·점8분·16분·셋잇단) */
-  function isFlagged(d) {
-    return Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02 || Math.abs(d - 0.25) < 0.02 ||
-      Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02;
+  /* ── 음표값 분류 ──
+     박 길이(d) 하나로 꼬리(갈고리) 수·빔 가능 여부·점·빈 머리를 정한다.
+     · 8분(0.5)·점8분(0.75)·16분(0.25)·셋잇단 8분값(1/3)은 꼬리를 단다.
+       빔에 묶이지 않은 채 홀로 있어도 꼬리가 보여야 8분음표로 읽힌다
+       (점4분음표 뒤의 8분처럼 한 박에 혼자 있는 경우가 여기 해당).
+     · 셋잇단 4분값(2/3)은 4분음표이므로 꼬리가 없다. 다만 한 박 안에서
+       짧은 값과 이어지면 빔으로 묶는다(책의 '따-따' 표기).
+     · 점4분(1.5)·점2분(3)·점8분(0.75)은 점을 찍는다. */
+  function noteValue(d) {
+    var v = { flags: 0, beam: false, dotted: false, hollow: false, whole: false, triplet: false };
+    if (Math.abs(d - 0.25) < 0.02) { v.flags = 2; v.beam = true; }
+    else if (Math.abs(d - 0.5) < 0.02) { v.flags = 1; v.beam = true; }
+    else if (Math.abs(d - 0.75) < 0.02) { v.flags = 1; v.beam = true; v.dotted = true; }
+    else if (Math.abs(d - 1 / 3) < 0.02) { v.flags = 1; v.beam = true; v.triplet = true; }
+    else if (Math.abs(d - 2 / 3) < 0.02) { v.beam = true; v.triplet = true; }        /* 셋잇단 4분값 */
+    else if (Math.abs(d - 4 / 3) < 0.02) { v.triplet = true; }                       /* 셋잇단 2분값 — 책과 같이 채운 머리 */
+    else if (Math.abs(d - 1.5) < 0.02) { v.dotted = true; }                          /* 점4분음표 */
+    else if (Math.abs(d - 3) < 0.02) { v.dotted = true; v.hollow = true; }            /* 점2분음표 */
+    else if (Math.abs(d - 4) < 0.02) { v.whole = true; }
+    else if (d >= 1.9 && d < 3.6) { v.hollow = true; }                                /* 2분음표 */
+    return v;
   }
+  /* 갈고리가 붙는 음표인가 */
+  function isFlagged(d) { return noteValue(d).flags > 0; }
 
   function nameOf(step) {
     var a = 30 + step;
@@ -197,6 +216,26 @@
     return '<line class="stem" x1="' + x.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
   }
 
+  /* ── 갈고리(꼬리) ──
+     기둥 끝(x,y)에서 오른쪽으로 불룩하게 뻗었다가 아래로 내려오는 참 갈고리 모양.
+     위 기둥은 아래로, 아래 기둥은 위로 같은 모양을 뒤집어 그린다.
+     16분음표는 둘째 갈고리를 0.9 s 더 안쪽(머리 쪽)에 하나 더 단다.
+     빔에 묶인 음표에는 갈고리를 달지 않는다(빔 판정은 system 안에서 한다). */
+  function flags(x, y, up, s, count) {
+    var out = '', dy = up ? 1 : -1;
+    for (var i = 0; i < count; i++) {
+      var y0 = y + (up ? i * 0.9 * s : -i * 0.9 * s);
+      out += '<path class="flag" d="M' + x.toFixed(1) + ' ' + y0.toFixed(1) +
+        ' C' + (x + 0.95 * s).toFixed(1) + ' ' + (y0 + dy * 0.08 * s).toFixed(1) +
+        ' ' + (x + 1.30 * s).toFixed(1) + ' ' + (y0 + dy * 0.80 * s).toFixed(1) +
+        ' ' + (x + 0.50 * s).toFixed(1) + ' ' + (y0 + dy * 1.90 * s).toFixed(1) +
+        ' C' + (x + 0.95 * s).toFixed(1) + ' ' + (y0 + dy * 1.05 * s).toFixed(1) +
+        ' ' + (x + 0.28 * s).toFixed(1) + ' ' + (y0 + dy * 0.60 * s).toFixed(1) +
+        ' ' + x.toFixed(1) + ' ' + (y0 + dy * 0.42 * s).toFixed(1) + 'Z"/>';
+    }
+    return out;
+  }
+
   /* ── 쉼표 ──
      4분·8분·16분 쉼표는 Bravura(SMuFL) 글리프를 그대로 쓴다.
      글리프 좌표는 오선 한 칸 = 250 단위, y축은 위가 + 이므로
@@ -254,8 +293,9 @@
   /* 음표 하나가 차지하는 가로 폭 (중심에서 왼쪽/오른쪽) */
   function glyphExtent(c, d, s, type) {
     var L = 1.25 * s + 0.8, R = 1.25 * s + 0.8;   /* 음표 머리 반폭(돌린 타원 + 테두리) */
-    var flagged = isFlagged(d);
-    var dotted = Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02;
+    var nv = noteValue(d);
+    var flagged = nv.flags > 0;
+    var dotted = nv.dotted;
     if (c.rest) {
       var rs = type === 'staff';
       if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, restDotRight(0.75 * s, s, rs) + 0.5); }   /* 가로 쉼표 · 키운 점 */
@@ -305,7 +345,7 @@
       cells.forEach(function (c) {
         var d = Math.round(c.dur * 12) / 12;
         if (c.rest) return;
-        if (Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02) tupUp = true;
+        if (noteValue(d).triplet) tupUp = true;
       });
       top = tupUp ? 25 : 14;
       bottom = top + 4 * s;
@@ -396,61 +436,135 @@
       for (i = 0; i < n; i++) mine[i].x = xs[i];
     }
 
-    /* 음표들 */
-    var heads = [], beams = [];
+    /* ── 셋잇단 빔의 기둥 방향 ──
+       한 빔에 묶인 음표는 기둥 방향이 하나여야 빔이 그어진다. 셋잇단 리듬은
+       가락이 올라가도 한 방향으로 묶어야 책처럼 읽힌다(음이 섞이면 빔을 못 긋고
+       갈고리만 남아 조각조각 보인다). 가운데 줄(step 4)에서 먼 쪽을 따르되, 빔이나
+       '3' 괄호가 박자·구음 글자에 닿으면 그때는 음표마다 원래 방향을 쓴다. */
+    var stemUp = {};
+    if (!isR) {
+      var preG = [], curG = [];
+      cells.forEach(function (c, i) {
+        if (c.rest) { if (curG.length > 1) preG.push(curG); curG = []; return; }
+        var dc = Math.round(c.dur * 12) / 12;
+        var tv = noteValue(dc);
+        var h = { i: i, t: c.t, d: dc, m: c.m || 0, step: c.step, beam: tv.beam, tup: tv.triplet };
+        var f = curG[0];
+        var fits = !!f && h.beam && h.i === curG[curG.length - 1].i + 1 && h.m === f.m &&
+          Math.floor(h.t + 1e-6) === Math.floor(f.t + 1e-6) && (h.t + h.d - f.t) <= 1 + 1e-3;
+        if (fits) curG.push(h);
+        else { if (curG.length > 1) preG.push(curG); curG = h.beam ? [h] : []; }
+      });
+      if (curG.length > 1) preG.push(curG);
+      var downLimit = ny - 12;              /* 빔이 박자 숫자·구음 글자에 닿지 않는 선 */
+      preG.forEach(function (grp) {
+        var hasTup = false, lo = Infinity, hi = -Infinity;
+        grp.forEach(function (h) {
+          if (h.tup) hasTup = true;
+          if (h.step < lo) lo = h.step;
+          if (h.step > hi) hi = h.step;
+        });
+        if (!hasTup) return;
+        var upBeam = bottom - hi * (s / 2) - STEM_MUL * s;
+        var downBeam = bottom - lo * (s / 2) + STEM_MUL * s;
+        var upOk = upBeam >= 15, downOk = downBeam <= downLimit;
+        var wantUp = (hi - 4) <= (4 - lo);
+        if (wantUp ? !upOk : !downOk) {
+          if (wantUp && downOk) wantUp = false;
+          else if (!wantUp && upOk) wantUp = true;
+          else return;                      /* 어느 쪽도 자리가 없으면 음표마다 원래 방향 */
+        }
+        grp.forEach(function (h) { stemUp[h.i] = wantUp; });
+      });
+    }
+
+    /* ── 음표와 빔 ──
+       음표마다 자리(cx)·기둥 방향을 먼저 정하고, 한 박 안에서 이어지는
+       8분·16분·셋잇단 값을 빔으로 묶는다. 빔에 묶인 음표는 모든 기둥이
+       빔 줄에 닿도록 기둥 길이를 저마다 맞춘다(음높이가 달라도 빔이 떠 보이지 않게). */
+    var heads = [];
+    cells.forEach(function (c, i) {
+      var info = gx[i];
+      var d = info.d;
+      var nv = noteValue(d);
+      var cy, up = true;
+      if (!isR) {
+        if (c.rest) { cy = bottom - 2 * s; up = true; }
+        else { cy = bottom - c.step * (s / 2); up = stemUp.hasOwnProperty(i) ? stemUp[i] : (c.step < 3); }
+      } else { cy = yline; up = true; }
+      heads.push({ i: i, gi: (opts.index0 || 0) + i, cx: info.x, cy: cy, up: up, d: d, nv: nv,
+        rest: !!c.rest, t: c.t, m: c.m || 0, step: c.step, flags: c.rest ? 0 : nv.flags,
+        beam: !c.rest && nv.beam, sx: stemX(info.x, up, s, G), len: STEM_MUL * s, beamY: null });
+    });
+
+    /* 빔 묶음 — 한 박 안에서 이어지고 기둥 방향이 같은 음표만 묶는다.
+       음 길이의 합이 한 박을 넘으면(4분 셋잇단) 묶지 않는다. */
+    function buildGroups(list) {
+      var out = [], cur = [];
+      list.forEach(function (h) {
+        if (h.rest) { if (cur.length > 1) out.push(cur); cur = []; return; }
+        var first = cur[0];
+        var fits = !!first && h.beam && h.i === cur[cur.length - 1].i + 1 && h.m === first.m &&
+          h.up === first.up && Math.floor(h.t + 1e-6) === Math.floor(first.t + 1e-6) &&
+          (h.t + h.d - first.t) <= 1 + 1e-3;
+        if (fits) cur.push(h);
+        else { if (cur.length > 1) out.push(cur); cur = h.beam ? [h] : []; }
+      });
+      if (cur.length > 1) out.push(cur);
+      return out;
+    }
+    /* 빔 줄 높이 — 위 기둥은 가장 높은 음, 아래 기둥은 가장 낮은 음에서 기둥 하나만큼.
+       악보 위·아래나 박자 숫자·구음 쪽으로 지나치게 나가면 그만큼 줄여 잡는다.
+       줄여서 기둥이 5 보다 짧아지는 묶음은 빔 대신 갈고리로 그린다. */
+    var beamTopLimit = 15, beamBotLimit = ny - 19;
+    var groups = buildGroups(heads).filter(function (grp) {
+      var up = grp[0].up;
+      var cyMin = Infinity, cyMax = -Infinity;
+      grp.forEach(function (h) { if (h.cy < cyMin) cyMin = h.cy; if (h.cy > cyMax) cyMax = h.cy; });
+      var y = up ? cyMin - STEM_MUL * s : cyMax + STEM_MUL * s;
+      y = up ? Math.max(y, beamTopLimit) : Math.min(y, beamBotLimit);
+      var ok = true;
+      grp.forEach(function (h) { if ((up ? h.cy - y : y - h.cy) < 5) ok = false; });
+      if (!ok) return false;
+      grp.forEach(function (h) { h.beamY = y; h.len = up ? h.cy - y : y - h.cy; });
+      return true;
+    });
+    var beamed = {};
+    groups.forEach(function (grp) { grp.forEach(function (h) { beamed[h.i] = 1; }); });
+
     var notes = '', lyric = '', nums = '';
     cells.forEach(function (c, i) {
-      var gi = (opts.index0 || 0) + i;
+      var hd = heads[i];
+      var gi = hd.gi;
       var info = gx[i];
       var cx = info.x;
       var d = info.d;
-      var g = '<g class="beat" data-i="' + gi + '">';
+      var g = '<g class="beat" data-i="' + gi + '" data-d="' + d.toFixed(4) + '">';
       g += band(cx - bw / 2, top - 16, bw, bandH, 6);
-      var cy, up = true, hollow = false, count = 0;
-      if (!isR) {
-        if (c.rest) { cy = bottom - 2 * s; up = true; }
-        else { cy = bottom - c.step * (s / 2); up = c.step < 3; }
-      } else {
-        cy = yline;
-        up = true;
-      }
+      var cy = hd.cy, up = hd.up;
       if (c.rest) {
         g += restGlyph(cx, cy, c.dur, s, !isR);
       } else {
-        hollow = d >= 1.9 && d < 3.6;
-        if (Math.abs(d - 1.5) < 0.02) hollow = false;
-        /* 점4분음표는 채운 머리, 점2분음표·온음표는 빈 머리 */
-        if (Math.abs(d - 3) < 0.02) hollow = true;
-        g += head(cx, cy, hollow, s, Math.abs(d - 4) < 0.02, G);
+        var nv = hd.nv;
+        g += head(cx, cy, nv.hollow, s, nv.whole, G);
         if (!isR && c.step <= -2) {
           g += '<line class="sf-ledger" x1="' + (cx - 0.87 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 0.87 * s).toFixed(1) + '" y2="' + cy + '"/>';
         }
         if (!isR && c.step >= 8) {
           g += '<line class="sf-ledger" x1="' + (cx - 0.87 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 0.87 * s).toFixed(1) + '" y2="' + cy + '"/>';
         }
-        if (Math.abs(d - 4) < 0.02) {
-          /* 온음표: 기둥 없음 */
-        } else if (Math.abs(d - 2) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s, G);
-        } else if (Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s, G);
-          count = 1;
-        } else if (Math.abs(d - 0.25) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s, G);
-          count = 2;
-        } else if (Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s, G);
-          count = 1;
-        } else {
-          g += stem(cx, cy, up, s, STEM_MUL * s, G);
+        if (!nv.whole) {
+          g += stem(cx, cy, up, s, hd.len, G);
+          /* 빔에 묶이지 않은 8분·16분 음표의 갈고리 — 음표와 함께 켜지도록
+             같은 <g class="beat"> 안에 그린다. */
+          if (!beamed[i] && hd.flags) g += flags(hd.sx, cy + (up ? -hd.len : hd.len), up, s, hd.flags);
         }
-        if (Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02) {
+        if (nv.dotted) {
           var dr = dotRadius(s, type);
           var ddx = headHalf(s, G).w + (isR ? DOT_GAP.rhythm : DOT_GAP.staff) * s + dr;
           var ddy = dotDy(cy, top, s, isR);
           g += '<circle class="ndot" cx="' + (cx + ddx).toFixed(1) + '" cy="' + (cy + ddy).toFixed(1) + '" r="' + dr.toFixed(1) + '"/>';
         }
-        heads.push({ cx: cx, sx: stemX(cx, up, s, G), cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
       }
       g += '</g>';
       notes += g;
@@ -479,61 +593,72 @@
         esc(lyr) + '</text>';
     });
 
-    /* 빔(8분·16분 묶음) */
-    var groups = [], cur = [];
-    function tc0(a) { return a[0]; }
-    heads.forEach(function (h) {
-      var sameBeat = cur.length && h.m === tc0(cur).m && Math.floor(h.t + 1e-6) === Math.floor(tc0(cur).t + 1e-6);
-      if (h.count > 0 && (!cur.length || (h.i === cur[cur.length - 1].i + 1 && h.up === cur[0].up && sameBeat))) {
-        cur.push(h);
-      } else {
-        if (cur.length > 1) groups.push(cur);
-        cur = h.count > 0 ? [h] : [];
-      }
-    });
-    if (cur.length > 1) groups.push(cur);
+    /* 빔 — 묶인 음표의 기둥 끝을 잇는 줄. 16분음표는 둘째 줄을 안쪽에 하나 더. */
     var beamSvg = '';
     groups.forEach(function (grp) {
-      var y = grp[0].up ? Math.min.apply(null, grp.map(function (h) { return h.cy; })) - STEM_MUL * s
-        : Math.max.apply(null, grp.map(function (h) { return h.cy; })) + STEM_MUL * s;
+      var y = grp[0].beamY, up = grp[0].up;
       beamSvg += '<line class="beam" x1="' + grp[0].sx.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' +
         grp[grp.length - 1].sx.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
-      var sixteen = grp.filter(function (h) { return h.count > 1; });
+      var sixteen = grp.filter(function (h) { return h.flags > 1; });
       if (sixteen.length) {
-        var y2 = y + (grp[0].up ? 1.15 * s : -1.15 * s);
-        beamSvg += '<line class="beam thin" x1="' + sixteen[0].sx.toFixed(1) + '" y1="' + y2.toFixed(1) + '" x2="' +
-          sixteen[sixteen.length - 1].sx.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+        var y2 = y + (up ? 1.15 * s : -1.15 * s);
+        /* 이어지는 16분음표 묶음마다 둘째 빔을 긋는다. 한 개만 있을 때
+           (점8분음표 + 16분음표 꼴)는 기둥에서 안쪽으로 짧게 뻗어
+           16분음표가 8분음표처럼 보이지 않게 한다. */
+        var runs = [], run = [];
+        grp.forEach(function (h) {
+          if (h.flags > 1) run.push(h);
+          else { if (run.length) runs.push(run); run = []; }
+        });
+        if (run.length) runs.push(run);
+        runs.forEach(function (rn) {
+          var xa = rn[0].sx, xb = rn[rn.length - 1].sx;
+          if (rn.length === 1) {
+            var k = grp.indexOf(rn[0]);
+            var prevH = k > 0 ? grp[k - 1] : null, nextH = k < grp.length - 1 ? grp[k + 1] : null;
+            var stub = 0.95 * s;
+            if (nextH) xb = Math.min(nextH.sx - 1.2, xa + stub);
+            if (prevH) xa = Math.max(prevH.sx + 1.2, (nextH ? xb : xa) - stub);
+          }
+          if (Math.abs(xb - xa) < 0.5) return;
+          beamSvg += '<line class="beam thin" x1="' + xa.toFixed(1) + '" y1="' + y2.toFixed(1) + '" x2="' +
+            xb.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
+        });
       }
     });
 
-    /* 셋잇단 괄호 — 한 시스템의 괄호는 모두 같은 높이.
-       길어진 기둥·빔보다 위에 걸리도록 그 시스템에서 가장 높은 기둥 끝을 기준으로 삼는다. */
-    var tupY = top - 6;
-    if (!isR) {
-      var tupTip = Infinity;
-      cells.forEach(function (c) {
-        var d = Math.round(c.dur * 12) / 12;
-        if (c.rest || c.step >= 3) return;
-        if (!(Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02)) return;
-        tupTip = Math.min(tupTip, bottom - c.step * (s / 2) - STEM_MUL * s);
-      });
-      if (tupTip < Infinity) tupY = Math.min(top - 6, tupTip - 5);
-    }
+    /* 셋잇단 괄호 — 셋잇단 값(1/3·2/3·4/3박)이 이어져 한 박 또는 두 박을 채우는
+       묶음마다 '3' 괄호를 건다. 4분 셋잇단은 두 박을 채우므로 괄호도 두 박에
+       걸치고, 괄호 높이는 그 묶음 안에서 가장 높이 선 기둥 끝보다 위로 잡는다. */
     var tup = '';
-    var tgroups = [];
-    var tc = [];
+    var tgroups = [], tc = [], tsum = 0;
     cells.forEach(function (c, i) {
       var d = Math.round(c.dur * 12) / 12;
-      var isT = Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02;
-      var sameBeat = tc.length && tc[tc.length - 1].c.m === c.m &&
-        Math.floor(tc[tc.length - 1].c.t + 1e-6) === Math.floor(c.t + 1e-6);
-      if (isT && (!tc.length || sameBeat)) tc.push({ i: i, c: c });
-      else { if (tc.length >= 2) tgroups.push(tc); tc = isT ? [{ i: i, c: c }] : []; }
+      var isT = noteValue(d).triplet;
+      var prev = tc[tc.length - 1];
+      var joined = !!prev && c.m === prev.m && Math.abs(c.t - (prev.t + prev.d)) < 0.02;
+      if (!isT || (tc.length && !joined)) {
+        if (tc.length >= 2) tgroups.push(tc);
+        tc = []; tsum = 0;
+      }
+      if (!isT) return;
+      tc.push({ i: i, t: c.t, d: d, m: c.m });
+      tsum += d;
+      if (Math.abs(tsum - 1) < 0.02 || Math.abs(tsum - 2) < 0.02) {
+        if (tc.length >= 2) tgroups.push(tc);
+        tc = []; tsum = 0;
+      }
     });
     if (tc.length >= 2) tgroups.push(tc);
     tgroups.forEach(function (grp) {
       var x0 = gx[grp[0].i].x - 6;
       var x1 = gx[grp[grp.length - 1].i].x + 6;
+      var tupY = top - 6;
+      heads.forEach(function (h) {
+        if (!h.up || h.cx < x0 - 1 || h.cx > x1 + 1) return;
+        tupY = Math.min(tupY, h.cy - STEM_MUL * s - 5);
+      });
+      tupY = Math.max(12.5, tupY);
       tup += '<path class="tup-br" d="M' + x0.toFixed(1) + ' ' + (tupY + 4) + ' L' + x0.toFixed(1) + ' ' + tupY +
         ' L' + x1.toFixed(1) + ' ' + tupY + ' L' + x1.toFixed(1) + ' ' + (tupY + 4) + '"/>';
       tup += '<text class="tup-n" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (tupY - 2) + '">3</text>';

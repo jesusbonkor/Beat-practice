@@ -16,6 +16,10 @@
   (f) 오선 음표 머리가 한 칸(0.98 s) 안에 들어가 줄을 덮지 않는지
   (g) 단선 리듬보 음표 머리가 오선 머리보다 확실히 크고(1.15 s 이상),
       마디줄·글자와 겹치지 않는지
+  (h) 점(점음표·점쉼표)이 한눈에 보이는 크기이고 줄·머리·기둥과 겹치지 않는지
+  (i) 8분·16분·셋잇단 8분값 음표마다 갈고리(꼬리)가 있거나 빔에 묶여 있는지
+      — 점4분음표 뒤의 8분음표가 4분음표처럼 보이던 실수를 막는 검사
+  (j) 빔이 묶인 음표의 기둥 끝에 정확히 닿는지(빔이 뜨거나 기둥이 모자라지 않는지)
 - 표지·연습 화면이 280×480·360×510(글자 1.5배 포함)에서 스크롤 없이
   한 화면에 다 들어오는지, 악기 이름이 잘리지 않는지
 - 이전/다음·단계 이동·과 이동·체크 저장·새로고침 뒤 복원
@@ -45,7 +49,7 @@ ZOOM = """(z) => {
 ENGRAVE = r"""
 () => {
   const pages = window.__rb.pages;
-  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [] };
+  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [], flag: [], beamGap: [] };
   const TOL = 0.05;
   const sw = el => {
     const cs = getComputedStyle(el);
@@ -115,6 +119,37 @@ ENGRAVE = r"""
         return (ox > TOL && oy > TOL) ? [ox, oy] : null;
       };
       const glyphBoxes = glyphs.map(g => [g.tagName + '.' + (g.getAttribute('class') || ''), box(g)]);
+
+      /* (i) 8분·16분·셋잇단 8분값 음표 — 갈고리가 있거나 빔에 묶여야 한다.
+         (점4분음표 뒤의 8분음표가 꼬리 없이 4분음표처럼 보이던 실수) */
+      const beamsAll = [...svg.querySelectorAll('line.beam')];
+      svg.querySelectorAll('g.beat').forEach(g => {
+        const dur = parseFloat(g.getAttribute('data-d'));
+        if (isNaN(dur)) return;
+        const stem = g.querySelector('line.stem');
+        if (!stem) return;                                  /* 온음표 */
+        const flags = g.querySelectorAll('path.flag').length;
+        let want = 0;
+        if (Math.abs(dur - 0.25) < 0.02) want = 2;
+        else if (Math.abs(dur - 0.5) < 0.02 || Math.abs(dur - 0.75) < 0.02 || Math.abs(dur - 1 / 3) < 0.02) want = 1;
+        const sx = +stem.getAttribute('x1'), sy2 = +stem.getAttribute('y2');
+        const beamed = beamsAll.some(b => {
+          const y = +b.getAttribute('y1'), xa = +b.getAttribute('x1'), xb = +b.getAttribute('x2');
+          return Math.abs(y - sy2) < 0.8 && sx >= Math.min(xa, xb) - 0.6 && sx <= Math.max(xa, xb) + 0.6;
+        });
+        if (want === 0) {
+          if (flags) bad.flag.push([tag, '갈고리 붙음', dur, flags]);
+        } else if (!beamed && flags !== want) {
+          bad.flag.push([tag, '갈고리 없음', dur, 'flags=' + flags, 'want=' + want]);
+        }
+        /* (j) 빔에 닿는 자리의 기둥은 빔 줄까지 닿아야 한다 */
+        beamsAll.forEach(b => {
+          if ((b.getAttribute('class') || '').indexOf('thin') >= 0) return;
+          const y = +b.getAttribute('y1'), xa = +b.getAttribute('x1'), xb = +b.getAttribute('x2');
+          if (sx >= Math.min(xa, xb) - 0.6 && sx <= Math.max(xa, xb) + 0.6 && Math.abs(sy2 - y) > 0.8)
+            bad.beamGap.push([tag, dur, sx, sy2, y, +Math.abs(sy2 - y).toFixed(1)]);
+        });
+      });
 
       /* (h) 점(점음표·점쉼표) — 한눈에 보이는 크기인지, 자기 음표 머리·기둥·이웃 음표·
          쉼표와 하나도 겹치지 않는지, 오선 줄 위에 걸치지 않는지 */
@@ -220,7 +255,8 @@ ENGRAVE = r"""
            overlap: cut(bad.overlap), mark: cut(bad.mark),
            inkText: cut(bad.inkText), clip: cut(bad.clip), head: cut(bad.head),
            headBar: cut(bad.headBar), headText: cut(bad.headText),
-           dot: cut(bad.dot), dotOverlap: cut(bad.dotOverlap), dotLine: cut(bad.dotLine) };
+           dot: cut(bad.dot), dotOverlap: cut(bad.dotOverlap), dotLine: cut(bad.dotLine),
+           flag: cut(bad.flag), beamGap: cut(bad.beamGap) };
 }
 """
 
@@ -436,6 +472,10 @@ with sync_playwright() as p:
     check('점·음표·쉼표 겹침 없음', ndo == 0, '겹침 %d %s' % (ndo, dov[:3]))
     ndl, dl = eng['dotLine']
     check('점이 오선 줄 위에 걸치지 않음', ndl == 0, '걸침 %d %s' % (ndl, dl[:3]))
+    nf, ff = eng['flag']
+    check('8분·16분 음표마다 갈고리나 빔', nf == 0, '어긋남 %d %s' % (nf, ff[:3]))
+    nbg, bg = eng['beamGap']
+    check('빔이 기둥 끝에 닿음', nbg == 0, '뜬 빔 %d %s' % (nbg, bg[:3]))
     ctx.close()
 
     # ── 3. 동작 검사 (360×760) ──
