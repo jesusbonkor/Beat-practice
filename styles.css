@@ -120,11 +120,14 @@ ol,ul{padding:0;list-style:none}
 .stages button.on{background:var(--cobalt);border-color:var(--cobalt);color:#fff;box-shadow:0 2px 0 var(--cobalt-d)}
 
 .stage-area{flex:1 1 auto;min-height:0;display:flex;padding-bottom:4px}
-.card{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px;background:var(--card);border-radius:var(--r);padding:8.8px 9.6px 9.6px;box-shadow:var(--shadow);border:1.5px solid #eaf3ff}
+.card{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px;background:var(--card);border-radius:var(--r);padding:8.8px 9.6px 9.6px;box-shadow:var(--shadow);border:1.5px solid #eaf3ff;overflow:hidden}
+/* 카드 머리 — 배지·빠르기 줄과 부제를 따로 놓는다.
+   부제를 배지와 한 줄에 몰아넣으면 좁은 화면에서 한 글자씩 세로로 꺾인다(2026-12-11 지적). */
+.card-head{display:block;min-width:0}
 .ch-row{display:flex;align-items:center;gap:4.8px;min-width:0}
 .stage-badge{flex:0 0 auto;padding:0.8px 7.2px;border-radius:999px;background:var(--cobalt-l);color:var(--cobalt-d);font-size:10.9px;font-weight:900}
 .stage-badge.res{background:#fff1dd;color:var(--orange-t)}
-.ex-no{font-size:11.5px;font-weight:800;color:var(--muted);line-height:1.2;word-break:keep-all;overflow-wrap:anywhere;min-width:0}
+.ex-no{display:block;margin:0;font-size:11.5px;font-weight:800;color:var(--muted);line-height:1.2;word-break:keep-all;overflow-wrap:break-word;min-width:0}
 .tempo{flex:0 0 auto;margin-left:auto;font-size:10.9px;font-weight:900;color:var(--cobalt)}
 .mascot{flex:0 0 auto;width:22.4px;height:26.4px;display:block;transform-origin:50% 92%}
 .mascot svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 0 rgba(22,64,127,.18))}
@@ -150,6 +153,10 @@ ol,ul{padding:0;list-style:none}
   background:linear-gradient(#fbfdff,#f1f8ff);border-radius:12.8px;
   border:1.5px solid #eaf3ff;padding:2.4px 1.6px;overflow-y:auto;overflow-x:hidden;
   -webkit-overflow-scrolling:touch;
+  /* 아래로 이어지는 단은 마지막 20px 을 부드럽게 지워, 반쯤 잘린 오선이 아니라
+     ‘더 있다’는 느낌으로 보이게 한다(손으로 밀 필요는 없다 — 재생이 따라온다). */
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 20px),transparent 100%);
+          mask-image:linear-gradient(#000 calc(100% - 20px),transparent 100%);
 }
 .score-wrap svg.sys{display:block;width:100%;height:auto;max-width:100%;flex:0 0 auto}
 .score-inner{margin:auto 0;width:100%}
@@ -279,7 +286,7 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
 .beat.on .lyr{fill:#8f3305}
 .beat.on .lyr.rest-t{fill:#6b8299}
 
-.score-more{position:absolute;right:4.8px;bottom:3.2px;z-index:2;font-size:9.6px;font-weight:800;color:var(--muted);background:rgba(255,255,255,.9);border:1px solid #dbe9f9;border-radius:999px;padding:0.8px 6.4px;pointer-events:none}
+.score-more{display:none}
 
 /* 반복·교대 바퀴 표시 */
 .cycle-badge{position:absolute;left:50%;top:1.6px;transform:translateX(-50%);z-index:2;padding:0.8px 8px;border-radius:999px;font-size:10.2px;font-weight:900;line-height:1.35;background:rgba(255,255,255,.94);border:1.5px solid #bcd9f7;color:var(--cobalt-d);box-shadow:0 1px 4px rgba(23,72,133,.14);white-space:nowrap;pointer-events:none}
@@ -367,26 +374,32 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .tb-btn .lbl{display:none}
   .tb-progress{font-size:11px}
   .tb-progress b{font-size:12.5px}
-  .stages{padding-bottom:0;gap:3px}
-  .stages button{min-height:17px;font-size:9.5px;padding:0 7px;border-width:1px}
+  .stages{padding-bottom:0;gap:3px;overflow-x:hidden}
+  /* 가로에서는 단계 탭을 숫자(‘1’…‘8’·‘응용’)로 보여 주고 폭을 똑같이 나눠 가진다.
+     단계가 아홉 개여도 어느 과에서든 한 줄에 다 들어오고 절대 잘리지 않는다. */
+  .stages button{flex:1 1 0;min-width:0;min-height:17px;font-size:9.5px;padding:0 4px;border-width:1px;text-align:center;overflow:hidden}
+  .stages .st-full{display:none}
+  .stages .st-short{display:inline}
   .stage-area{padding-bottom:0;min-height:0}
   .card{
     display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,132px);
     grid-template-rows:auto minmax(0,1fr);grid-template-areas:"head head" "score ctrls";
     padding:3px 4px;gap:3px 5px;border-radius:8px;
   }
-  .card-head{grid-area:head;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden}
-  .card-head .ch-row{flex:0 1 auto;min-width:0;gap:4px}
+  .card-head{grid-area:head;display:flex;flex-direction:row;align-items:center;gap:5px;min-width:0;overflow:hidden}
+  .card-head .ch-row{flex:0 0 auto;min-width:0;gap:4px}
   .card-head .tempo{margin-left:0}
+  .card-head .ex-no{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mascot{display:none}
-  .ex-title{font-size:12.5px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ex-title{flex:1 1 auto;font-size:12.5px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .ex-no{font-size:10px;white-space:nowrap}
   .ex-guide,.checks,.status,.lamps,.ex-tip,.practice-steps,.score-note{display:none}
-  .score-wrap{grid-area:score;min-height:0;padding:0;border-radius:6px;overflow:hidden}
-  .score-inner{margin:0;height:100%;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
-  /* 여러 시스템이 있으면 칸 높이를 똑같이 나눠 가져 모두 보이게 한다
-     (예전에는 한 시스템만 가정해 height:100% 라서 위 시스템이 잘렸다) */
-  .score-wrap svg.sys{flex:1 1 0;min-height:0;width:100%;height:100%;max-height:100%}
+  .score-wrap{grid-area:score;min-height:0;padding:0;border-radius:6px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
+    scroll-snap-type:y proximity}
+  .score-inner{margin:0;height:auto;display:block;min-height:100%;overflow:visible}
+  /* 악보는 가로 폭을 꽉 채워 크게 그리고, 칸보다 세로로 길면 한 단이 통째로 들어오게
+     app.js 의 scoreFit() 이 가로 폭만 줄인다. 재생하면 지금 단으로 저절로 따라온다. */
+  .score-wrap svg.sys{flex:0 0 auto;width:100%;height:auto;max-height:none;margin:0 auto;scroll-snap-align:start}
   .controls{grid-area:ctrls;justify-content:center;gap:3px}
   .play-row{gap:3px;align-items:stretch}
   .play-btn{min-height:26px;font-size:12px;border-radius:7px;box-shadow:0 2px 0 var(--cobalt-d)}

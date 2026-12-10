@@ -22,6 +22,11 @@
   (j) 빔이 묶인 음표의 기둥 끝에 정확히 닿는지(빔이 뜨거나 기둥이 모자라지 않는지)
 - 표지·연습 화면이 280×480·360×510(글자 1.5배 포함)에서 스크롤 없이
   한 화면에 다 들어오는지, 악기 이름이 잘리지 않는지
+- 21과 181화면 전수 — 응용 연주곡 카드 머리(부제가 한 글자씩 세로로 꺾이지 않는지),
+  조작 단추가 카드 밖으로 밀리거나 이전/다음과 겹치지 않는지,
+  단계 탭이 한 줄에 다 들어오는지(세로 360×740·가로 760×360, 글자 1.45배 포함)
+- 다단 악보 — '밀어 보세요' 배지 없이 악보가 칸을 꽉 채워 크게 그려지는지,
+  재생 중 지금 연주하는 단으로 악보가 저절로 따라오는지
 - 이전/다음·단계 이동·과 이동·체크 저장·새로고침 뒤 복원
 """
 import os, sys, json
@@ -346,6 +351,64 @@ COVER = r"""
 }
 """
 
+CARDCHECK = r"""
+() => {
+  const out = [];
+  const R = el => el.getBoundingClientRect();
+  const card = document.getElementById('card'), cr = R(card);
+  /* 부제 — 한 글자씩 세로로 꺾이지 않는지 (두 줄까지 허용, 폭은 카드의 절반 이상) */
+  const ex = document.getElementById('exNo');
+  const txt = (ex.textContent || '').trim();
+  if (txt) {
+    const exr = R(ex);
+    const fs = parseFloat(getComputedStyle(ex).fontSize) || 11;
+    const rng = document.createRange(); rng.selectNodeContents(ex);
+    const tops = [...rng.getClientRects()].filter(r => r.width > 0.5).map(r => r.top).sort((a, b) => a - b);
+    let lines = 0, prev = -9999;
+    tops.forEach(y => { if (y - prev > fs * 0.55) { lines++; prev = y; } });
+    if (lines > 2) out.push(['부제 세로 꺾임', txt, lines]);
+    /* 두 줄로 접힌 부제는 카드 가로 폭을 다 써야 한다(한 글자씩 꺾이지 않게) */
+    if (lines === 2 && exr.width < cr.width * 0.5) out.push(['부제 폭 좁음', txt, Math.round(exr.width), Math.round(cr.width)]);
+    if (exr.right > cr.right + 1 || exr.left < cr.left - 1) out.push(['부제 가로 넘침', txt, Math.round(exr.left), Math.round(exr.right)]);
+  }
+  /* 카드 속 내용이 카드 아래로 밀려나는지 (조작 단추·빠르기 줄) */
+  [...card.children].forEach(el => {
+    const r = R(el);
+    if (!r.height) return;
+    if (r.bottom > cr.bottom + 1) out.push(['카드 밖', el.className || el.id, Math.round(r.bottom), Math.round(cr.bottom)]);
+  });
+  const ctl = card.querySelector('.controls'), pr = R(document.querySelector('.pager'));
+  const ctlr = R(ctl);
+  if (ctlr.bottom > pr.top + 1) out.push(['조작줄·이전다음 겹침', Math.round(ctlr.bottom), Math.round(pr.top)]);
+  if (ctlr.bottom > cr.bottom + 1) out.push(['조작줄 카드 밖', Math.round(ctlr.bottom), Math.round(cr.bottom)]);
+  ['playBtn', 'bpmSeg', 'metroBtn'].forEach(id => {
+    const r = R(document.getElementById(id));
+    if (r.bottom > cr.bottom + 1 || r.top < cr.top - 1) out.push(['단추 카드 밖', id, Math.round(r.top), Math.round(r.bottom), Math.round(cr.top), Math.round(cr.bottom)]);
+  });
+  /* 단계 탭 — 한 줄에 다 들어오고 잘리지 않는지 */
+  const st = document.getElementById('stages'), sx = R(st);
+  const btns = [...st.querySelectorAll('button')];
+  const tops2 = btns.map(b => Math.round(R(b).top));
+  if (new Set(tops2).size > 1) out.push(['단계탭 두 줄', tops2.join(',')]);
+  btns.forEach(b => {
+    const r = R(b);
+    if (r.right > sx.right + 1 || r.left < sx.left - 1) out.push(['단계탭 가로 잘림', b.innerText.trim(), Math.round(r.left), Math.round(r.right), Math.round(sx.left), Math.round(sx.right)]);
+    if (b.scrollWidth > b.clientWidth + 1) out.push(['단계탭 글자 잘림', b.innerText.trim(), b.scrollWidth, b.clientWidth]);
+  });
+  if (st.scrollWidth > st.clientWidth + 1) out.push(['단계탭 넘침', st.scrollWidth, st.clientWidth]);
+  /* 악보 — 칸을 꽉 채워 크게 그려지는지, 밀어 보세요 배지가 없는지 */
+  const sw = document.getElementById('scoreWrap'), swr = R(sw);
+  if (document.querySelector('.score-more')) out.push(['밀어 보세요 배지 남음']);
+  [...sw.querySelectorAll('svg.sys')].forEach((s, i) => {
+    const r = R(s);
+    const narrow = r.width < swr.width * 0.9;
+    const shortEnough = r.height >= swr.height - 3;    /* 세로에 맞춰 폭을 줄인 경우는 봐준다 */
+    if (narrow && !shortEnough) out.push(['악보 작음', i, Math.round(r.width), Math.round(swr.width), Math.round(r.height), Math.round(swr.height)]);
+  });
+  return out;
+}
+"""
+
 FIT = r"""
 () => {
   const q = s => document.querySelector(s);
@@ -439,6 +502,56 @@ with sync_playwright() as p:
             check('연습 한 화면 ' + tag, not fit, str(fit))
             check('JS 오류 ' + tag, not errs, str(errs[:2]))
             ctx.close()
+
+    # ── 1.5 181화면 전수 — 카드 머리·단계 탭·조작 단추·악보 크기 (세로·가로, 큰 글자) ──
+    for (W, H, z, tag) in [(360, 740, 1.45, '세로 360×740 글자1.45'),
+                           (360, 740, 1.0, '세로 360×740'),
+                           (760, 360, 1.45, '가로 760×360 글자1.45'),
+                           (760, 360, 1.0, '가로 760×360')]:
+        ctx = b.new_context(viewport={'width': W, 'height': H}, locale='ko-KR')
+        page = ctx.new_page()
+        errs = []
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        page.goto(BASE, wait_until='load')
+        page.wait_for_timeout(300)
+        page.click('#coverStart')
+        page.wait_for_timeout(250)
+        if z != 1.0:
+            page.evaluate(ZOOM, z)
+            page.wait_for_timeout(150)
+            page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+            page.wait_for_timeout(350)
+        total = page.evaluate('window.__rb.pages.length')
+        bads = []
+        for i in range(total):
+            page.evaluate('n => window.__rb.go(n)', i)
+            page.wait_for_timeout(12)
+            o = page.evaluate(CARDCHECK)
+            if o:
+                bads.append((i, page.evaluate('window.__rb.cur().lesson.no'),
+                             page.evaluate('window.__rb.cur().item.title'), o[:2]))
+        check('카드 머리·단계 탭·악보 %d화면 ' % total + tag, not bads, str(bads[:3]))
+
+        # 다단 악보(9과 응용 환희의 송가): 첫 단부터 크게 + 재생하면 지금 단으로 따라오기
+        page.evaluate("""() => { const P = window.__rb.pages; let i = -1;
+            P.forEach((p, k) => { if (p.lesson.no === 9 && p.item.title.indexOf('환희의 송가') >= 0 && i < 0) i = k; });
+            window.__rb.go(i); }""")
+        page.wait_for_timeout(200)
+        fol = page.evaluate("""() => {
+            const b = document.getElementById('scoreWrap');
+            const svgs = [...b.querySelectorAll('svg.sys')];
+            const start = Math.round(b.scrollTop);
+            const last = [...svgs[svgs.length - 1].querySelectorAll('.beat')].pop();
+            const i = +last.getAttribute('data-i');
+            window.__rb.follow(i);
+            return { sys: svgs.length, start: start, i: i };
+        }""")
+        page.wait_for_timeout(700)
+        after = page.evaluate("() => Math.round(document.getElementById('scoreWrap').scrollTop)")
+        check('재생 따라가기 ' + tag, fol['sys'] < 2 or after > fol['start'] + 4,
+              '단 %d · 처음 %d → 따라간 뒤 %d' % (fol['sys'], fol['start'], after))
+        check('JS 오류(전수) ' + tag, not errs, str(errs[:2]))
+        ctx.close()
 
     # ── 2. 21과 전체 악보 조판 검사 (181화면) ──
     ctx = b.new_context(viewport={'width': 360, 'height': 760}, locale='ko-KR')

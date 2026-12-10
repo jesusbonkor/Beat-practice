@@ -269,6 +269,8 @@
     setLamp(-1);
     paintPlay(false);
     paintCycle(false, 1);
+    lastSys = null;
+    if (el.scoreWrap) el.scoreWrap.scrollTo({ top: 0, behavior: 'smooth' });   /* 멈추면 첫 단부터 */
     if (!quiet) setStatus('멈췄습니다. 다시 들으려면 ▶');
   }
 
@@ -456,6 +458,7 @@
     paintInst();
     el.card.scrollTop = 0;
     el.scoreWrap.scrollTop = 0;
+    scoreFit();
     A.lastI = -999;
     queueFit();          /* 화면마다 내용 높이가 달라 — 한 화면에 맞추기를 다시 계산 */
   }
@@ -479,12 +482,12 @@
     var note = (p.lesson.memo || (p.lesson.intro || []).join(' ')) || '';
     var steps = p.systems.length <= 2
       ? '<p class="practice-steps"><b>이 순서로</b> 발로 박 밟으며 숫자 세기 → 손뼉 → 색소폰</p>' : '';
-    var many = p.systems.length >= 4;
     el.scoreWrap.innerHTML = '<div class="score-inner">' + html +
       (note ? '<p class="score-note">' + esc(note) + '</p>' : '') + steps + '</div>' +
-      '<span class="cycle-badge" id="cycleBadge" hidden></span>' +
-      (many ? '<span class="score-more">↕ 악보를 밀어 보세요</span>' : '');
+      '<span class="cycle-badge" id="cycleBadge" hidden></span>';
     el.cycleBadge = document.getElementById('cycleBadge');
+    lastSys = null;
+    scoreFit();
   }
 
   function go(pos) {
@@ -626,14 +629,56 @@
       '</span> · <b>' + what + '</b>');
   }
   var lastSys = null;
+  /* 연주가 다음 단(시스템)으로 넘어가면 지금 단을 악보 칸 가운데로 부드럽게 따라간다.
+     손으로 밀어 볼 필요 없이 재생만 하면 화면이 악보를 따라온다. */
   function scrollToSys(svg) {
     if (lastSys === svg) return;
     lastSys = svg;
     var box = el.scoreWrap;
-    var top = svg.offsetTop - 6;
-    if (top < box.scrollTop || top + svg.offsetHeight > box.scrollTop + box.clientHeight) {
-      box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-    }
+    /* SVG 에는 offsetTop·offsetHeight 가 없다 — 칸 기준 상자로 자리를 잰다.
+       (zoom 이 걸려 있으면 상자 값은 확대된 값이라 zoom 배율로 되돌린다) */
+    var br = box.getBoundingClientRect();
+    var sr = svg.getBoundingClientRect();
+    var k = (box.offsetHeight && br.height ? br.height / box.offsetHeight : 1) || 1;
+    var offTop = (sr.top - br.top) / k + box.scrollTop;   /* 칸 내용 안에서의 윗자리 */
+    var sh = sr.height / k;
+    /* 한 단이 악보 칸을 거의 다 채우면(가로 화면) 단 첫머리에 맞추고,
+       그보다 작으면(세로 화면) 가운데로 와서 앞뒤 단이 함께 보이게 한다. */
+    var top = sh >= box.clientHeight * 0.75
+      ? offTop
+      : offTop - Math.max(0, (box.clientHeight - sh) / 2);
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+
+  /* 악보를 악보 칸에 맞춰 크게 그린다.
+     · 폭은 칸을 꽉 채우고, 한 단이 칸보다 세로로 길면(가로 화면의 다단 오선보) 높이에 맞춰 폭만 줄인다.
+     · 한 단이 칸을 거의 다 채우면 다음 단이 반쯤 잘려 보이지 않게 쪽을 나눠 단마다 맞춘다.
+     · 재생하면 scrollToSys() 가 지금 연주하는 단으로 저절로 따라간다(손으로 밀 필요 없음). */
+  function scoreFit() {
+    var box = el.scoreWrap;
+    if (!box) return;
+    var availW = Math.max(0, box.clientWidth - 4);
+    var availH = Math.max(0, box.clientHeight - 4);
+    var svgs = $$('svg.sys', box);
+    svgs.forEach(function (svg, idx) {
+      svg.style.width = '';
+      svg.style.maxWidth = '';
+      svg.style.marginBottom = '';
+      var vb = svg.viewBox && svg.viewBox.baseVal;
+      if (!vb || !vb.width || !vb.height || !availW) return;
+      var w = availW;
+      var h = availW * vb.height / vb.width;
+      if (availH && h > availH) {                      /* 한 단이 칸보다 길면 칸 높이에 맞춤 */
+        w = Math.floor(availH * vb.width / vb.height);
+        h = w * vb.height / vb.width;
+      }
+      if (w < availW) svg.style.width = w + 'px';
+      /* 한 단이 칸을 거의 다 채우면(가로 화면) 다음 단이 반쯤 잘려 보이지 않게
+         단마다 한 쪽씩 — 남는 자리를 아래 여백으로 채워 다음 단을 쪽 첫머리에 맞춘다. */
+      if (availH && h > availH * 0.55) {
+        svg.style.marginBottom = Math.max(0, Math.round(availH - h)) + 'px';
+      }
+    });
   }
 
   /* ─────────── 시트 ─────────── */
@@ -656,16 +701,26 @@
     if (!box || box.hidden) return;
     box.classList.remove('tight', 'tighter');
     box.style.zoom = '';
+    var over = function () {
+      if (box.scrollHeight > box.clientHeight + 1) return true;
+      /* 카드는 넘치지 않아도 속 내용(카드 머리·조작 단추)이 카드 밖으로 밀려날 수 있다 */
+      var card = box.querySelector('.card');
+      return !!(card && card.scrollHeight > card.clientHeight + 1);
+    };
     var ok = function () {
-      return box.scrollHeight <= box.clientHeight + 1 && (!enough || enough());
+      return !over() && (!enough || enough());
     };
     if (ok()) return;
     box.classList.add('tight');
     if (ok()) return;
     box.classList.add('tighter');
     if (ok()) return;
-    var k = Math.max(minK, box.clientHeight / box.scrollHeight);
+    var card = box.querySelector('.card');
+    var k = box.clientHeight / Math.max(1, box.scrollHeight);
+    if (card && card.scrollHeight > card.clientHeight) k = Math.min(k, card.clientHeight / card.scrollHeight);
+    k = Math.max(minK, Math.min(k, 1));
     if (k < 0.999) box.style.zoom = k.toFixed(3);
+    scoreFit();
   }
   /* 악보 칸이 악보를 다 보여 줄 만큼 넉넉한가 — 모자라면 곁다리 줄을 접어 자리를 되찾는다 */
   function scoreEnough() {
@@ -686,6 +741,7 @@
     fitOne(el.cover, 0.74, null);
     if (portrait) fitOne(el.practice, 0.74, scoreEnough);
     else { el.practice.classList.remove('tight', 'tighter'); el.practice.style.zoom = ''; }
+    scoreFit();
   }
   function queueFit() {
     if (fitRaf) return;
@@ -869,6 +925,14 @@
     go: go, goLesson: goLesson, start: function () { return startPlay(curPage()); },
     stop: function () { stopPlay(true); }, score: RBScore, cur: curPage,
     setInst: setInst, isDone: isDone, pageId: pageId,
-    stepToMidi: stepToMidi, soundMidi: function (step) { return stepToMidi(step) - curInst().tr; }
+    stepToMidi: stepToMidi, soundMidi: function (step) { return stepToMidi(step) - curInst().tr; },
+    /* 검수용 — 재생 중 하이라이트가 단을 넘어갈 때의 자동 추적을 흉내 낸다 */
+    follow: function (i) { paintHighlight(i); return el.scoreWrap.scrollTop; },
+    scoreFit: scoreFit,
+    systemOf: function (i) {
+      var b = el.scoreWrap.querySelector('.beat[data-i="' + i + '"]');
+      var s = b && b.closest('svg');
+      return s ? Array.prototype.indexOf.call(el.scoreWrap.querySelectorAll('svg.sys'), s) : -1;
+    }
   };
 })();
