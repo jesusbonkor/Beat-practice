@@ -383,8 +383,10 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .ex-no{font-size:10px;white-space:nowrap}
   .ex-guide,.checks,.status,.lamps,.ex-tip,.practice-steps,.score-note{display:none}
   .score-wrap{grid-area:score;min-height:0;padding:0;border-radius:6px;overflow:hidden}
-  .score-inner{margin:0;height:100%;display:flex;flex-direction:column;justify-content:center}
-  .score-wrap svg.sys{height:100%;width:100%;max-height:100%}
+  .score-inner{margin:0;height:100%;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  /* 여러 시스템이 있으면 칸 높이를 똑같이 나눠 가져 모두 보이게 한다
+     (예전에는 한 시스템만 가정해 height:100% 라서 위 시스템이 잘렸다) */
+  .score-wrap svg.sys{flex:1 1 0;min-height:0;width:100%;height:100%;max-height:100%}
   .controls{grid-area:ctrls;justify-content:center;gap:3px}
   .play-row{gap:3px;align-items:stretch}
   .play-btn{min-height:26px;font-size:12px;border-radius:7px;box-shadow:0 2px 0 var(--cobalt-d)}
@@ -463,3 +465,49 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
 .practice.tighter .pg-btn{min-height:28px}
 .practice.tighter .ex-title{font-size:15.2px}
 .practice.tighter .play-btn{min-height:32px;font-size:13.6px}
+
+/* ───────── 세로 폰: 조작 단추를 납작하게, 악보를 크게 ─────────
+   삼성 인터넷 '글자 크게'에서는 단추 글자가 1.4~1.5배로 커져 단추가 화면을
+   다 차지하고 악보 칸이 납작해진다(2026-12-11 목사님 지적). 단추는 px 로 높이를
+   못박고 글자를 줄여 두 줄로 접으며, 남은 자리를 악보에 준다.
+   악보는 카드·악보 칸 여백을 걷어 화면 폭을 거의 다 쓰게 한다. */
+@media (orientation:portrait) and (max-width:480px){
+  .practice{padding-left:4px;padding-right:4px}
+  .card{padding:5px 5px 4px;gap:2px;border-radius:12px}
+  .practice.tight .card,.practice.tighter .card{padding:5px 4px 4px}
+  .score-wrap{padding:0;border-radius:9px}
+  .practice.tight .score-wrap,.practice.tighter .score-wrap{padding:0}
+
+  /* 빠르기·단계 줄도 납작하게 */
+  .stages{gap:3px}
+  .stages button{flex:1 1 auto;min-width:0;min-height:0;height:24px;padding:0 4px;font-size:11px;
+    overflow:hidden;text-overflow:clip;line-height:1.05}
+  .stages .st-full{display:none}
+  .stages .st-short{display:inline}
+  .status{height:auto;max-height:1.45em;line-height:1.15}
+  .lamps{gap:7px;padding:0}
+  .lamps i{width:16px;height:16px;font-size:9px}
+  .ex-tip{padding:2px 6px}
+
+  /* 단추 두 줄 — 듣기 / 반복 · 60|72 / 메트로놈 */
+  .controls{gap:3px}
+  .play-row{gap:3px}
+  .play-btn{min-height:0;height:28px;font-size:12.6px;border-radius:9px;gap:4px;
+    box-shadow:0 2px 0 var(--cobalt-d),0 3px 7px rgba(31,95,216,.18)}
+  .play-btn .pb-txt{white-space:nowrap;line-height:1}
+  .rep-btn{width:37px;border-radius:9px;font-size:8.4px;gap:0}
+  .rep-btn .ri{font-size:12px}
+  .ctrl-row{gap:3px;flex-wrap:nowrap}
+  .seg{border-radius:9px}
+  .seg button{min-height:0;height:23px;padding:0 10px;font-size:11px}
+  .toggle{min-height:0;height:23px;border-radius:9px;font-size:10.4px;min-width:0;flex:1 1 auto}
+  .tg-box{width:12px;height:12px;border-radius:3px;font-size:8px}
+
+  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:28px;font-size:12.6px}
+  .pager{padding-top:2px}
+  .pg-btn{min-height:0;height:31px;font-size:11.6px;padding:0 11px}
+  .practice.tighter .pg-btn{min-height:0;height:29px}
+}
+
+/* 단계 탭 — 폰에서는 '1단계' 대신 숫자만 (아홉 단계도 한 줄에 다 들어가게) */
+.st-short{display:none}

@@ -217,21 +217,43 @@
   }
 
   /* ── 갈고리(꼬리) ──
-     기둥 끝(x,y)에서 오른쪽으로 불룩하게 뻗었다가 아래로 내려오는 참 갈고리 모양.
-     위 기둥은 아래로, 아래 기둥은 위로 같은 모양을 뒤집어 그린다.
-     16분음표는 둘째 갈고리를 0.9 s 더 안쪽(머리 쪽)에 하나 더 단다.
+     Bravura(SMuFL) 정식 갈고리 글리프를 그대로 쓴다. 글리프 좌표는 1 em = 1000,
+     오선 한 칸 = 250 단위이고 y 축이 위(+)라서 scale(k, -k) 로 뒤집어 그린다.
+     원점이 기둥 끝이므로 translate(기둥 끝) 만 하면 제자리에 붙는다.
+     · 위 기둥(flag8thUp)은 기둥 끝에서 오른쪽으로 불룩해지며 아래로 시원하게
+       내려오고, 아래 기둥(flag8thDown)은 같은 모양을 위로 뒤집는다.
+     · 16분음표는 같은 갈고리를 한 칸 안쪽(머리 쪽)에 0.85배로 하나 더 단다.
+     · 크기는 이 앱 기둥 길이(4.08 s)에 맞춰 세로 0.95배로 잡아 기둥의 약 3/4까지
+       내려오게 하고, 가로는 1.15배로 조금 넓혀 굵은 기둥·큰 머리와 무게가 맞게 한다.
      빔에 묶인 음표에는 갈고리를 달지 않는다(빔 판정은 system 안에서 한다). */
+  var FLAG_K = { x: 1.15, y: 0.95 };        /* 가로·세로 배율 (s/250 기준) */
+  var FLAG_U = 250;                         /* SMuFL 오선 한 칸 */
+  var FLAG_RX = 264;                        /* 갈고리가 오른쪽으로 뻗는 최대치(글리프 단위) */
+  var FLAG_EDGE_PAD = 6;                    /* 마디 끝 갈고리와 마디줄 사이 여백(SVG 단위) */
+  var G_FLAG8_UP = 'M238 -790C238 -790 264 -695 264 -617C264 -492 212 -374 149 -274C98 -195 56 -109 40 -13C37 3 29 9 19 9C8 9 0 6 0 -6V-245C66 -257 161 -393 197 -478C212 -512 221 -569 221 -628C221 -673 214 -720 197 -765C195 -771 194 -776 194 -780C194 -796 204 -805 210 -809C211 -810 213 -810 215 -810C222 -810 234 -804 238 -790Z';
+  var G_FLAG8_DN = 'M240 760C254 718 261 668 261 623C261 564 236 480 221 446C184 362 134 281 0 236V1C0 -9 8 -14 16 -14C25 -14 38 -8 40 8C57 103 131 190 182 269C245 368 306 487 306 612C306 690 286 761 278 793C275 804 269 808 262 808C250 808 237 796 237 777C237 772 238 766 240 760Z';
+  var FLAG_16_STEP = 1.0;                  /* 16분 둘째 갈고리 — 첫 갈고리에서 한 칸 안쪽(머리 쪽) */
+  var FLAG_16_SCALE = 0.85;                /* 둘째 갈고리는 조금 작게 — 머리에 닿지 않게 */
+
+  /* 갈고리가 오른쪽으로 뻗는 폭 — 음표 자리(중심)에서 오른쪽 끝까지 */
+  function flagRight(s, type) {
+    var G = geomOfType(type);
+    return headHalf(s, G).w - STEM_HW + FLAG_RX * FLAG_K.x * s / FLAG_U;
+  }
+
   function flags(x, y, up, s, count) {
-    var out = '', dy = up ? 1 : -1;
+    var k = s / FLAG_U;
+    var d = up ? G_FLAG8_UP : G_FLAG8_DN;
+    var out = '';
+    /* 16분음표는 둘째 갈고리를 한 칸 안쪽(머리 쪽)에 하나 더 단다. 둘째는 0.85배로
+       조금 작게 그려 (1) 두 갈고리 사이가 환히 비어 한 덩어리로 뭉개지지 않고
+       (2) 아래 기둥에서는 갈고리 끝이 음표 머리에 닿지 않는다.
+       (Bravura 의 16분 글리프는 두 갈고리 사이가 좁아 작은 화면에서 뭉쳤다) */
     for (var i = 0; i < count; i++) {
-      var y0 = y + (up ? i * 0.9 * s : -i * 0.9 * s);
-      out += '<path class="flag" d="M' + x.toFixed(1) + ' ' + y0.toFixed(1) +
-        ' C' + (x + 0.95 * s).toFixed(1) + ' ' + (y0 + dy * 0.08 * s).toFixed(1) +
-        ' ' + (x + 1.30 * s).toFixed(1) + ' ' + (y0 + dy * 0.80 * s).toFixed(1) +
-        ' ' + (x + 0.50 * s).toFixed(1) + ' ' + (y0 + dy * 1.90 * s).toFixed(1) +
-        ' C' + (x + 0.95 * s).toFixed(1) + ' ' + (y0 + dy * 1.05 * s).toFixed(1) +
-        ' ' + (x + 0.28 * s).toFixed(1) + ' ' + (y0 + dy * 0.60 * s).toFixed(1) +
-        ' ' + x.toFixed(1) + ' ' + (y0 + dy * 0.42 * s).toFixed(1) + 'Z"/>';
+      var f = i ? FLAG_16_SCALE : 1;
+      var y0 = y + (up ? 1 : -1) * i * FLAG_16_STEP * s;
+      out += '<path class="flag" transform="translate(' + x.toFixed(1) + ',' + y0.toFixed(1) + ') scale(' +
+        (k * FLAG_K.x * f).toFixed(5) + ',' + (-k * FLAG_K.y * f).toFixed(5) + ')" d="' + d + '"/>';
     }
     return out;
   }
@@ -304,7 +326,7 @@
       else if (d >= 0.3) { L = Math.max(L, 0.55 * s); R = Math.max(R, 0.55 * s); } /* 8분쉼표 */
       else { L = Math.max(L, 0.7 * s); R = Math.max(R, 0.75 * s); }              /* 16분쉼표 */
     } else {
-      if (flagged) R = Math.max(R, 0.95 * s + 5.4);     /* 갈고리 */
+      if (flagged) R = Math.max(R, flagRight(s, type));  /* 갈고리 */
       if (dotted) R = Math.max(R, dotRight(s, type) + 0.5);   /* 키운 점 */
       if (type === 'staff' && (c.step <= -2 || c.step >= 8)) {
         L = Math.max(L, 1.72 * s); R = Math.max(R, 1.72 * s);   /* 덧줄 */
@@ -413,7 +435,11 @@
       mine.sort(function (a, b) { return a.t - b.t; });
       var b0 = left + mw * mi, b1 = left + mw * (mi + 1);
       var wallL = (mi === 0 ? left + 1 : b0 + BAR_GAP);
-      var wallR = ((mi === nMeas - 1 && lastIsFinal) ? b1 - 7 : b1) - BAR_GAP;
+      /* 마디 끝 음표에 갈고리가 있으면 갈고리가 마디줄(겹세로줄)에 닿지 않도록
+         오른쪽 벽을 조금 더 들인다 — 긴 꼬리가 세로줄에 부딪쳐 보이던 것을 막는다. */
+      var lastCell = mine[mine.length - 1];
+      var edgePad = (lastCell && !lastCell.c.rest && noteValue(lastCell.d).flags > 0) ? FLAG_EDGE_PAD : 0;
+      var wallR = ((mi === nMeas - 1 && lastIsFinal) ? b1 - 7 : b1) - BAR_GAP - edgePad;
       var n = mine.length;
       var gaps = [], gsum = 0;
       for (i = 1; i < n; i++) {

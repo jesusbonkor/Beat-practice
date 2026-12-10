@@ -364,7 +364,10 @@
 
   function renderStages(p) {
     el.stages.innerHTML = p.lesson.stages.map(function (st, i) {
-      return '<button type="button" data-stage="' + i + '">' + esc(st.label || ('단계 ' + (i + 1))) + '</button>';
+      var lab = st.label || ('단계 ' + (i + 1));
+      var short = lab.replace(/\s*단계$/, '').replace(/\s*연주곡$/, '');
+      return '<button type="button" data-stage="' + i + '" aria-label="' + esc(lab) + '">' +
+        '<span class="st-full">' + esc(lab) + '</span><span class="st-short">' + esc(short) + '</span></button>';
     }).join('');
   }
 
@@ -467,7 +470,7 @@
       var nSys = p.systems.length;
       return RBScore.system(mapped, {
         type: isSong ? 'staff' : 'rhythm',
-        vbW: isSong ? (nSys <= 1 ? 300 : (nSys === 2 ? 330 : 360)) : 360,
+        vbW: isSong ? (nSys <= 1 ? 288 : (nSys === 2 ? 316 : 342)) : 342,
         first: sys.first, measures: sys.measures, measureNo: sys.measureNo,
         index0: sys.index0, melody: isSong,
         last: sys.measureNo + sys.measures - 1 === p.item.measures.length
@@ -521,8 +524,8 @@
   function paintPlay(on) {
     el.playBtn.className = 'play-btn' + (on ? ' on' : '');
     el.pbIco.textContent = on ? '■' : '▶';
-    el.pbTxt.textContent = on ? '멈춤' : '들어 보기';
-    el.playBtn.setAttribute('aria-label', on ? '멈춤' : '들어 보기');
+    el.pbTxt.textContent = on ? '멈춤' : '듣기';
+    el.playBtn.setAttribute('aria-label', on ? '멈춤' : '듣기');
     el.playBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   function paintRepeat() {
@@ -670,7 +673,10 @@
     if (!sw) return true;
     var need = 0, list = sw.querySelectorAll('svg.sys');
     for (var i = 0; i < list.length; i++) need += list[i].getBoundingClientRect().height;
-    var want = Math.min(130, Math.max(72, need + 2));
+    /* 악보가 한 화면에 다 들어갈 만큼(≤360px)이면 그만큼 자리를 내주고,
+       그보다 길면 최소 300px 은 늘 확보한다 — 악보가 화면의 주인공이 되게. */
+    var want = need + 2 <= 360 ? need + 2 : 300;
+    want = Math.min(390, Math.max(72, want));
     return sw.getBoundingClientRect().height >= want;
   }
   var fitRaf = 0;
