@@ -246,13 +246,14 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:.02rem;
 .sf-time{fill:#16324f;font-weight:800;text-anchor:middle}
 .sf-mnum{fill:#9db6cd;font-size:7px;font-weight:700}
 .nh{fill:#16324f;transition:fill .07s linear}
-.nh.hollow{fill:#fff;stroke:#16324f;stroke-width:1.5}
+.nh.hollow{fill:none;stroke:#16324f;stroke-width:1.5}
+.nw{fill:#16324f;transition:fill .07s linear}
 .stem{stroke:#16324f;stroke-width:1.9;stroke-linecap:round;transition:stroke .07s linear}
 .flag{fill:none;stroke:#16324f;stroke-width:1.9;stroke-linecap:round}
 .beam{stroke:#16324f;stroke-width:3.6;stroke-linecap:round}
 .beam.thin{stroke-width:2.6}
 .ndot{fill:#16324f}
-.rest{fill:none;stroke:#16324f;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:stroke .07s linear}
+.rest path{fill:#16324f;transition:fill .07s linear}
 .rest-h{fill:#16324f}
 .bnum{fill:#1f5fd8;font-weight:800;text-anchor:middle;transition:fill .07s linear}
 .bnum.rest-t{fill:#9fb4c8;font-weight:700}
@@ -263,10 +264,11 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:.02rem;
 .band{fill:#ffd23f;opacity:0;transition:opacity .07s linear}
 .beat.on .band{opacity:.42}
 .beat.on .nh{fill:#c2410c}
-.beat.on .nh.hollow{fill:#fde3d3}
+.beat.on .nh.hollow{fill:none;stroke:#c2410c}
+.beat.on .nw{fill:#c2410c}
 .beat.on .stem{stroke:#c2410c}
 .beat.on .flag{stroke:#c2410c}
-.beat.on .rest{stroke:#c2410c}
+.beat.on .rest path{fill:#c2410c}
 .beat.on .rest-h{fill:#c2410c}
 .beat.on .bnum{fill:#123f96}
 .beat.on .bnum.rest-t{fill:#5d7c96}

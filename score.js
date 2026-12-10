@@ -79,8 +79,22 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  /* ── 음표 머리 ── */
-  function head(cx, cy, hollow, s) {
+  /* ── 음표 머리 ──
+     채운 머리·2분 머리는 기울인 타원, 온음표는 기울이지 않은 넓은 타원에
+     양옆 벽이 두껍고 위아래가 뾰족한 안쪽 구멍(렌즈 모양)을 evenodd로 뚫는다.
+     안쪽은 비어 있어 오선 줄이 머리 가운데로 그대로 지나간다. */
+  function head(cx, cy, hollow, s, whole) {
+    if (whole) {
+      var wx = 1.26 * s, wy = 0.70 * s;      /* 바깥 타원 — 기울이지 않은 넓은 타원 */
+      var ix = 0.88 * s, iy = 0.36 * s;      /* 안쪽 렌즈 구멍 — 위아래로 넉넉히 */
+      var wd = 'M' + (-wx).toFixed(2) + ' 0' +
+        'A' + wx.toFixed(2) + ' ' + wy.toFixed(2) + ' 0 1 0 ' + wx.toFixed(2) + ' 0' +
+        'A' + wx.toFixed(2) + ' ' + wy.toFixed(2) + ' 0 1 0 ' + (-wx).toFixed(2) + ' 0Z' +
+        'M' + (-ix).toFixed(2) + ' 0' +
+        'A' + ix.toFixed(2) + ' ' + iy.toFixed(2) + ' 0 0 1 ' + ix.toFixed(2) + ' 0' +
+        'A' + ix.toFixed(2) + ' ' + iy.toFixed(2) + ' 0 0 1 ' + (-ix).toFixed(2) + ' 0Z';
+      return '<path class="nw" fill-rule="evenodd" transform="translate(' + cx.toFixed(1) + ',' + cy.toFixed(1) + ')" d="' + wd + '"/>';
+    }
     var rx = 1.06 * s, ry = 0.77 * s;
     return '<ellipse class="nh' + (hollow ? ' hollow' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
       '" rx="' + rx.toFixed(1) + '" ry="' + ry.toFixed(1) + '" transform="rotate(-18 ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
@@ -108,27 +122,44 @@
     return '<circle class="ndot" cx="' + (cx + 0.95 * s).toFixed(1) + '" cy="' + (cy - (cy % 1 === 0 ? 0.5 : 0)).toFixed(1) + '" r="' + (0.19 * s).toFixed(1) + '"/>';
   }
 
-  /* ── 쉼표 ── */
+  /* ── 쉼표 ──
+     4분·8분·16분 쉼표는 Bravura(SMuFL) 글리프를 그대로 쓴다.
+     글리프 좌표는 오선 한 칸 = 250 단위, y축은 위가 + 이므로
+     scale(s/250, -s/250) 으로 뒤집어 이 앱의 오선 칸(s)에 맞춘다.
+     세로 기준은 오선 가운데 줄(단선은 그은 줄)이다. */
+  var G_REST_Q = 'M78 -38C94 -58 108 -77 121 -98C123 -102 127 -110 127 -112C127 -113 127 -115 126 -116C124 -120 120 -121 115 -121C111 -121 103 -119 99 -118C94 -118 88 -115 83 -115C40 -115 1 -158 1 -211C1 -261 44 -310 117 -366C125 -372 135 -375 143 -375C150 -375 157 -373 158 -369C159 -366 160 -364 160 -362C160 -353 152 -345 144 -338C131 -338 120 -311 118 -302C115 -294 114 -285 114 -276C114 -245 129 -210 161 -204C166 -203 171 -203 177 -203C206 -203 239 -214 255 -220C256 -220 257 -221 258 -221C261 -222 263 -222 265 -222C268 -222 270 -221 270 -218C270 -206 244 -173 233 -161C195 -115 164 -78 164 -22C164 -18 165 -13 165 -9C169 49 205 97 231 138C234 143 235 148 235 153C235 163 231 172 231 172C231 172 83 348 66 365C61 370 54 373 48 373C38 373 28 366 28 352C28 347 29 342 32 336C36 325 93 274 93 202C93 165 78 122 33 75C23 65 19 54 19 46C19 32 29 22 29 22Z';
+  var G_REST_8 = 'M134 107C134 144 104 174 67 174C30 174 0 144 0 107C0 86 12 68 27 56C36 50 45 45 55 43C63 41 72 39 81 39C95 39 109 42 120 46C134 50 143 54 156 61C158 62 160 62 161 62C165 62 166 58 166 53C166 50 166 46 165 42C162 27 90 -172 72 -238C72 -250 95 -251 101 -251C112 -251 126 -249 136 -241C139 -239 237 112 237 112C241 130 246 146 247 151C247 161 237 166 235 167C233 167 230 167 224 163C217 157 167 97 134 97Z';
+  var G_REST_16 = 'M208 111C208 149 178 179 140 179C103 179 72 149 72 111C72 91 84 72 100 60C108 54 118 49 128 46C135 44 143 43 152 43C166 43 182 46 194 50C208 54 217 58 230 65C233 66 235 67 237 67C240 67 242 65 242 60C242 57 241 52 239 45C237 37 193 -101 184 -120C176 -139 149 -151 135 -151C136 -147 136 -144 136 -141C136 -103 105 -73 68 -73C30 -73 0 -103 0 -141C0 -161 12 -180 28 -192C36 -198 45 -203 55 -206C63 -208 71 -209 80 -209C94 -209 110 -206 122 -202C136 -198 142 -195 155 -188C157 -188 159 -190 159 -193C159 -194 158 -195 158 -196L63 -479C63 -480 62 -481 62 -482C62 -490 71 -500 93 -500C122 -500 127 -488 131 -477L247 -96C273 -11 292 56 292 56C292 56 317 144 319 157C319 159 320 160 320 161C320 167 312 171 310 172C305 172 302 170 299 168C292 162 242 102 208 101Z';
+
+  function glyphRest(d, x, y, s) {
+    var k = s / 250;
+    return '<g class="rest"><path d="' + d + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) +
+      ') scale(' + k.toFixed(4) + ',' + (-k).toFixed(4) + ')"/></g>';
+  }
+
+  function restDot(cx, cy, s) {
+    return '<circle class="ndot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (0.19 * s).toFixed(1) + '"/>';
+  }
+
   function restGlyph(cx, cy, dur, s, onStaff) {
     var d = Math.round(dur * 12) / 12;
-    if (d >= 3.5) { /* 온쉼표 */
+    if (d >= 3.5) { /* 온쉼표 — 넷째 줄 아래에 매단다 */
       return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 1.1 * s).toFixed(1) +
-        '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>';
+        '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>' +
+        (d >= 3.9 ? restDot(cx + 0.95 * s, cy - 1.5 * s, s) : '');
     }
-    if (d >= 1.6) { /* 2분쉼표 */
+    if (d >= 1.6) { /* 2분쉼표 — 가운데 줄 위에 얹는다 (점2분쉼표는 점을 찍는다) */
       return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 0.55 * s).toFixed(1) +
-        '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>';
+        '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>' +
+        (Math.abs(d - 3) < 0.02 ? restDot(cx + 0.95 * s, cy - 0.5 * s, s) : '');
     }
-    if (d >= 0.9) { /* 4분쉼표 */
-      return '<path class="rest" d="' + REST_D + '" transform="translate(' + cx.toFixed(1) + ',' + (cy + (onStaff ? 0 : 1.0 * s)).toFixed(1) + ') scale(' + (s / 7.0 * 0.7).toFixed(3) + ')"/>';
-    }
-    /* 8분·16분쉼표: 갈고리 모양 */
-    var k = (s / 7.0) * 0.5;
-    var g = '<g transform="translate(' + cx.toFixed(1) + ',' + (cy - 0.2 * s).toFixed(1) + ') scale(' + k.toFixed(3) + ')">' +
-      '<path class="rest" d="M-1.6 -7.5 Q 2.6 -6.0 2.2 -2.2 Q 1.8 0.2 -0.4 2.0" />' +
-      '<circle class="ndot" cx="1.1" cy="-3.6" r="1.5"/>' +
-      (d < 0.4 ? '<circle class="ndot" cx="0.6" cy="0.2" r="1.4"/>' : '') + '</g>';
-    return g;
+    if (d >= 1.4)  /* 점4분쉼표 */
+      return glyphRest(G_REST_Q, cx - 0.54 * s, cy, s) + restDot(cx + 0.72 * s, cy - 0.5 * s, s);
+    if (d >= 0.9)  /* 4분쉼표 */
+      return glyphRest(G_REST_Q, cx - 0.54 * s, cy, s);
+    if (d >= 0.3)  /* 8분쉼표 (셋잇단 8분쉼표 포함) */
+      return glyphRest(G_REST_8, cx - 0.49 * s, cy, s);
+    return glyphRest(G_REST_16, cx - 0.64 * s, cy, s);   /* 16분쉼표 */
   }
 
   function band(x, y, w, h, rx) {
@@ -143,7 +174,10 @@
     var dotted = Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02;
     if (c.rest) {
       if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, 0.85 * s); }   /* 가로 쉼표 */
-      else { R = Math.max(R, 0.9 * s); }                                        /* 4분·8분·16분 쉼표 */
+      else if (d >= 1.4) { R = Math.max(R, 0.95 * s); }                         /* 점4분쉼표 */
+      else if (d >= 0.9) { L = Math.max(L, 0.6 * s); R = Math.max(R, 0.6 * s); }  /* 4분쉼표 */
+      else if (d >= 0.3) { L = Math.max(L, 0.55 * s); R = Math.max(R, 0.55 * s); } /* 8분쉼표 */
+      else { L = Math.max(L, 0.7 * s); R = Math.max(R, 0.75 * s); }              /* 16분쉼표 */
     } else {
       if (flagged) R = Math.max(R, 0.95 * s + 5.4);     /* 갈고리 */
       if (dotted) R = Math.max(R, 1.62 * s + 1.0);      /* 점 */
@@ -296,11 +330,11 @@
       if (c.rest) {
         g += restGlyph(cx, cy, c.dur, s, !isR);
       } else {
-        hollow = d >= 1.9 && d < 3.4;
+        hollow = d >= 1.9 && d < 3.6;
         if (Math.abs(d - 1.5) < 0.02) hollow = false;
-        /* 점4분음표는 채운 머리, 점2분음표는 빈 머리 */
+        /* 점4분음표는 채운 머리, 점2분음표·온음표는 빈 머리 */
         if (Math.abs(d - 3) < 0.02) hollow = true;
-        g += head(cx, cy, hollow, s);
+        g += head(cx, cy, hollow, s, Math.abs(d - 4) < 0.02);
         if (!isR && c.step <= -2) {
           g += '<line class="sf-ledger" x1="' + (cx - 1.6 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 1.6 * s).toFixed(1) + '" y2="' + cy + '"/>';
         }
