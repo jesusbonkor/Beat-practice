@@ -540,8 +540,11 @@
           if (!r2.tight) break;
         }
       } else {
-        for (var ku = 1.15; ku <= 1.3501; ku += 0.2) {
-          var kk = Math.min(ku, 1.35);
+        /* 한 마디에 음이 적으면 들어오는 가장 큰 크기까지 키운다 — 음표가 서로 부딪히면
+           (tight) 거기서 멈추므로 안전하다. 2026-12-11 목사님 "악보가 여전히 작다" →
+           상한을 제 크기의 1.6배까지 열었다(예전 1.35배). */
+        for (var ku = 1.15; ku <= 1.6001; ku += 0.15) {
+          var kk = Math.min(ku, 1.6);
           var r3 = trial(kk, base, 0.45, 2.0);
           if (r3.tight) break;
           vbW = r3.vbW; out = r3.out; hMax = r3.hMax; kBest = kk;
@@ -814,10 +817,10 @@
     var need = (p && p._need2 ? p._need2 : 0);
     var want = need || 300;
     want = Math.min(400, Math.max(72, want));
-    /* 악보 칸이 화면의 절반은 되게 — 모자라면 곁다리 줄(상태·불빛·팁)을 접는다
-       (2026-12-11 목사님: "악보 더 크게") */
+    /* 악보 칸이 화면의 절반을 넘게 — 모자라면 곁다리 줄(체크·상태·불빛·팁)을 접는다
+       (2026-12-11 목사님: "악보가 여전히 작다" → 50% → 56%) */
     var prac = el.practice ? el.practice.clientHeight : 0;
-    if (prac > 320) want = Math.max(want, Math.round(prac * 0.5));
+    if (prac > 320) want = Math.max(want, Math.round(prac * 0.60));
     return sw.getBoundingClientRect().height >= want;
   }
   var fitRaf = 0;

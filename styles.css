@@ -497,17 +497,20 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .score-wrap svg.sys{scroll-snap-align:start}
   .practice.tight .score-wrap,.practice.tighter .score-wrap{padding:0}
 
-  /* 최상부 두 줄(내비게이션·단계) — 악보에 자리를 주도록 납작하게 (2026-12-11 목사님 지적) */
-  .topbar{padding:0 0 1px;gap:2px}
-  .tb-btn{min-height:0;height:26px;padding:0 5px;font-size:10.4px}
-  .tb-btn span{font-size:11.4px}
-  .tb-inst{font-size:10px;padding:0 5px}
-  /* 과·번호는 절대 ‘9과 …’로 잘리지 않게 — 글자를 줄이고 자리를 먼저 준다 */
-  .tb-progress{font-size:11.4px;overflow:visible;text-overflow:clip;flex:1 1 auto}
-  .tb-progress b{font-size:12.4px}
-  .stages{padding-bottom:1px;gap:3px}
+  /* 최상부 두 줄(내비게이션·단계) — 악보에 자리를 주도록 납작하게 (2026-12-11 목사님 지적)
+     목사님 삼성 브라우저는 글자 크기를 최대로 키워 쓰셔서 화면이 200px 남짓으로 좁다.
+     그래서 아이콘 단추는 정사각으로 폭을 못박고(22px), 과·번호는 min-width:max-content 로
+     절대 줄어들지 않게 해 '11과 · 3 / 8'·'21과 · 10 / 10'이 한 줄에 다 보이게 한다. */
+  .topbar{padding:0 0 1px;gap:1.5px}
+  .tb-btn{min-height:0;height:22px;width:22px;padding:0;font-size:9.4px;justify-content:center;flex:0 0 auto}
+  .tb-btn span{font-size:9.6px;line-height:1}
+  .tb-btn .lbl{display:none}
+  .tb-inst{width:auto;padding:0 4px;font-size:9.2px}
+  .tb-progress{font-size:10.4px;overflow:visible;text-overflow:clip;flex:1 1 auto;min-width:max-content}
+  .tb-progress b{font-size:11.4px}
+  .stages{padding-bottom:1px;gap:2px}
   .checks{gap:3px}
-  .checks button{min-height:0;height:23px;font-size:10px}
+  .checks button{min-height:0;height:20px;font-size:9.4px}
 
   /* 빠르기·단계 줄도 납작하게 */
   .stages button{flex:1 1 auto;min-width:0;min-height:0;height:20px;padding:0 4px;font-size:10.2px;
@@ -517,14 +520,17 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   /* 카드 머리도 한 줄이라도 더 악보에 — 제목·부제를 한 단계 더 작게(2026-12-11 목사님 지시
      "제목은 더 작은 글씨로 해") */
   .card-head{margin:0}
-  .ch-row{gap:3px}
-  .stage-badge{font-size:9.6px;padding:0.4px 5px}
-  .ex-no{font-size:10px;line-height:1.1}
-  .ex-title{font-size:13px;line-height:1.08;margin-top:0}
-  .ex-guide{font-size:10.2px;line-height:1.15;margin-top:1px}
+  .ch-row{gap:2px}
+  .stage-badge{font-size:8.6px;padding:0.2px 4px}
+  .ex-no{font-size:9.2px;line-height:1.05}
+  .ex-title{font-size:11.8px;line-height:1.05;margin-top:0}
+  .ex-guide{font-size:9.4px;line-height:1.1;margin-top:0.5px}
   .ex-guide:empty{display:none}
-  .tempo{font-size:9.6px}
-  .mascot{width:17px;height:20px}
+  .tempo{font-size:8.8px}
+  .mascot{width:14px;height:17px}
+  /* .tight/.tighter 가 붙어도 제목·부제는 더 커지지 않게 (2026-12-11 목사님: "제목이 너무 크다") */
+  .practice.tight .ex-title,.practice.tighter .ex-title{font-size:11.8px;line-height:1.05}
+  .practice.tight .ex-no,.practice.tighter .ex-no{font-size:9.2px}
   /* 상태 줄 — 한 줄로. 두 줄로 접히면 글자가 커졌을 때 아랫줄이 잘려 보인다.
      안쪽(#statusTxt)도 폭을 넘지 않게 잘라 카드 밖으로 삐져나가지 않게 한다. */
   .status{height:1.35em;max-height:1.35em;line-height:1.35;font-size:10px;white-space:nowrap;
@@ -535,28 +541,29 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .lamps i{width:14px;height:14px;font-size:8px}
   .ex-tip{padding:1.5px 5px;font-size:10px;max-height:2.6em}
 
-  /* 단추 두 줄 — 듣기 / 반복 · 60|72 / 메트로놈 */
-  .controls{gap:2px}
-  .play-row{gap:2px}
-  .play-btn{min-height:0;height:26px;font-size:12px;border-radius:9px;gap:4px;
+  /* 조작 단추 — 듣기·반복 / 60|72·메트로놈 을 2×2 로 똑같은 크기로
+     (2026-12-11 목사님: "버튼이 너무 크다. 버튼들 크기가 서로 다르다") */
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+  .play-btn{min-height:0;height:24px;font-size:10.6px;border-radius:8px;gap:3px;
     box-shadow:0 2px 0 var(--cobalt-d),0 3px 7px rgba(31,95,216,.18)}
   .play-btn .pb-txt{white-space:nowrap;line-height:1}
   /* 반복 단추 — 아이콘과 이름을 한 줄에 두어 높이를 24px 로 못박는다
      (두 줄로 쌓으면 ‘글자 크게’에서 37px 까지 부풀어 악보를 잡아먹었다) */
-  .rep-btn{width:auto;min-width:44px;height:26px;min-height:0;border-radius:9px;font-size:8px;
-    flex-direction:row;gap:2px;padding:0 5px;overflow:hidden}
-  .rep-btn .ri{font-size:12px;line-height:1}
-  .rep-btn .rl{font-size:8.6px;line-height:1}
-  .ctrl-row{gap:2px;flex-wrap:nowrap}
-  .seg{border-radius:9px}
-  .seg button{min-height:0;height:21px;padding:0 9px;font-size:10px}
-  .toggle{min-height:0;height:21px;border-radius:9px;font-size:9.4px;min-width:0;flex:1 1 auto}
-  .tg-box{width:12px;height:12px;border-radius:3px;font-size:8px}
+  .rep-btn{width:auto;min-width:0;height:24px;min-height:0;border-radius:8px;font-size:10.6px;
+    flex-direction:row;gap:2px;padding:0 4px;overflow:hidden}
+  .rep-btn .ri{font-size:11px;line-height:1}
+  .rep-btn .rl{font-size:10.6px;line-height:1}
+  /* .play-row/.ctrl-row 를 풀어 네 단추가 같은 격자에 서게 한다 */
+  .play-row,.ctrl-row{display:contents}
+  .seg{display:flex;border-radius:8px;min-width:0;height:24px;overflow:hidden}
+  .seg button{flex:1 1 0;min-width:0;min-height:0;height:22px;padding:0 4px;font-size:10.2px;white-space:nowrap}
+  .toggle{min-height:0;height:24px;border-radius:8px;font-size:10px;min-width:0;flex:1 1 auto;padding:0 4px;white-space:nowrap;overflow:hidden}
+  .tg-box{width:11px;height:11px;border-radius:3px;font-size:7.4px}
 
-  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:26px;font-size:12px}
+  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:24px;font-size:10.6px}
   .pager{padding-top:1px}
-  .pg-btn{min-height:0;height:26px;font-size:10.8px;padding:0 11px}
-  .practice.tighter .pg-btn{min-height:0;height:25px}
+  .pg-btn{min-height:0;height:22px;font-size:9.8px;padding:0 8px}
+  .practice.tighter .pg-btn{min-height:0;height:21px}
 }
 
 /* 단계 탭 — 폰에서는 '1단계' 대신 숫자만 (아홉 단계도 한 줄에 다 들어가게) */

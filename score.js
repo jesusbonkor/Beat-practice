@@ -452,11 +452,17 @@
            내려오므로 기둥만 재면 박자 숫자와 부딪힌다(2026-12-11, 음표를 키우며 드러남). */
         var hr = (nv.whole ? 0.47 : 0.45) * s;
         if (nv.whole) { upEnd = Math.min(upEnd, rel - hr); downEnd = Math.max(downEnd, rel + hr); return; }
-        if (c.step < 3) { upEnd = Math.min(upEnd, rel - stemLen); downEnd = Math.max(downEnd, rel + hr); }
+        /* 기둥 방향은 가운데 줄(step 4 = 시)이 기준 — 그 아래(라·솔 …)는 위로, 가운데 줄
+           이상은 아래로. 예전에는 기준을 한 칸 낮게(step 3) 잡아 '라'의 기둥이 아래로
+           내려갔다(2026-12-11 목사님 지적). 여기 여백 계산도 같은 기준이어야
+           위로 뻗은 '라' 기둥이 오선 위에서 잘리지 않는다. */
+        if (c.step < 4) { upEnd = Math.min(upEnd, rel - stemLen); downEnd = Math.max(downEnd, rel + hr); }
         else { downEnd = Math.max(downEnd, rel + stemLen); upEnd = Math.min(upEnd, rel - hr); }
       });
       /* 마디 번호(단 위 작은 숫자)가 잘리지 않을 만큼은 위를 비워 둔다 */
-      top = Math.max(tupUp ? 2.4 * s + 6 : 0.6 * s + 7, padT - upEnd - 4 * s);
+      top = Math.max(tupUp ? 2.4 * s + 10 : 0.6 * s + 7, padT - upEnd - 4 * s);
+      /* 셋잇단 괄호 위의 '3'(글자) 이 기둥 꼭대기와 살짝 스치지 않도록 오선을 4단위 더
+         내린다 — 기둥 방향을 바로잡은(2026-12-11) 뒤 위로 뻗은 기둥이 괄호에 닿았다. */
       top = Math.round(top * 10) / 10;
       bottom = top + 4 * s;
       yline = bottom;
@@ -625,7 +631,9 @@
       var cy, up = true;
       if (!isR) {
         if (c.rest) { cy = bottom - 2 * s; up = true; }
-        else { cy = bottom - c.step * (s / 2); up = stemUp.hasOwnProperty(i) ? stemUp[i] : (c.step < 3); }
+        /* 기둥 방향 — 가운데 줄(step 4, '시')보다 아래인 '라'까지는 위로, 가운데 줄
+           이상은 아래로. (예전 기준 step 3 은 한 칸 어긋나 '라'의 기둥이 아래로 갔다) */
+        else { cy = bottom - c.step * (s / 2); up = stemUp.hasOwnProperty(i) ? stemUp[i] : (c.step < 4); }
       } else { cy = yline; up = true; }
       heads.push({ i: i, gi: (opts.index0 || 0) + i, cx: info.x, cy: cy, up: up, d: d, nv: nv,
         rest: !!c.rest, t: c.t, m: c.m || 0, step: c.step, flags: c.rest ? 0 : nv.flags,
@@ -809,7 +817,9 @@
 
     var svg = '<svg class="sys" data-s="' + (Math.round(s * 100) / 100) + '" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
       body + notes + beamSvg + tup + nums + lyric + '</svg>';
-    return { svg: svg, height: H, tight: tight };
+    return { svg: svg, height: H, tight: tight,
+             dbg: { s: Math.round(s * 100) / 100, vbW: vbW, H: H, left: Math.round(left),
+                    mw: Math.round(mw), fsN: Math.round(fsNMax * 10) / 10, fsL: Math.round(fsLMax * 10) / 10 } };
   }
 
   global.RBScore = { system: system, nameOf: nameOf, solfaOf: solfaOf, W: W };

@@ -48,16 +48,17 @@ def check(tag, ok, msg=''):
 
 
 ZOOM = """(z) => {
-  document.querySelectorAll('*').forEach(el => {
-    const fs = parseFloat(getComputedStyle(el).fontSize);
-    if (fs) el.style.fontSize = (fs * z).toFixed(1) + 'px';
-  });
+  /* 글자를 '한 번만' z 배로 — 실제 삼성 인터넷 '글자 크게'는 저마다의 글자 크기를
+     한 번 곱한다. 문서 순서로 하나씩 곱하면 부모에서 커진 값이 자식에 또 곱해져
+     (깊이만큼 배로 커지는) 실제와 다른 화면이 된다. */
+  const all = [...document.querySelectorAll('*')].map(el => [el, parseFloat(getComputedStyle(el).fontSize)]);
+  all.forEach(([el, f]) => { if (f) el.style.fontSize = (f * z).toFixed(2) + 'px'; });
 }"""
 
 ENGRAVE = r"""
 () => {
   const pages = window.__rb.pages;
-  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [], flag: [], beamGap: [] };
+  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [], flag: [], beamGap: [], stemDir: [] };
   const TOL = 0.05;
   const sw = el => {
     const cs = getComputedStyle(el);
@@ -66,6 +67,12 @@ ENGRAVE = r"""
   let systems = 0, heads = 0, svgDots = 0;
   for (let n = 0; n < pages.length; n++) {
     window.__rb.go(n);
+    /* 기둥 방향을 맞춰 볼 음높이 — 가운데 줄(step 4, '시')이 기준.
+       그 아래('라'·'솔' …)는 위로, 가운데 줄 이상은 아래로 서야 한다(2026-12-11 목사님 지적). */
+    const pgv = window.__rb.cur();
+    const st0 = pgv.systems && pgv.systems.length ? pgv.systems[0].index0 : 0;
+    const stepOf = {};
+    (pgv.cells || []).forEach((c, i) => { if (c.s != null) stepOf[st0 + i] = c.s; });
     const svgs = document.querySelectorAll('#scoreWrap svg.sys');
     svgs.forEach((svg, si) => {
       const vb = svg.viewBox.baseVal;
@@ -145,6 +152,15 @@ ENGRAVE = r"""
         if (Math.abs(dur - 0.25) < 0.02) want = 2;
         else if (Math.abs(dur - 0.5) < 0.02 || Math.abs(dur - 0.75) < 0.02 || Math.abs(dur - 1 / 3) < 0.02) want = 1;
         const sx = +stem.getAttribute('x1'), sy2 = +stem.getAttribute('y2');
+        /* (k) 기둥 방향 — 가운데 줄 기준. 셋잇단은 빔 한 방향으로 묶느라 다를 수 있어 뺀다 */
+        const gi = parseInt(g.getAttribute('data-i'), 10);
+        const stp = stepOf[gi];
+        const t3 = [1, 2, 0.5].some(v => Math.abs(dur * 3 - v) < 0.02);
+        if (stp != null && !t3) {
+          const wantUp = stp < 4;
+          const isUp = sy2 < +stem.getAttribute('y1');
+          if (wantUp !== isUp) bad.stemDir.push([tag, 'step ' + stp, wantUp ? '위' : '아래', isUp ? '위' : '아래']);
+        }
         const beamed = beamsAll.some(b => {
           const y = +b.getAttribute('y1'), xa = +b.getAttribute('x1'), xb = +b.getAttribute('x2');
           return Math.abs(y - sy2) < 0.8 && sx >= Math.min(xa, xb) - 0.6 && sx <= Math.max(xa, xb) + 0.6;
@@ -271,7 +287,7 @@ ENGRAVE = r"""
            inkText: cut(bad.inkText), clip: cut(bad.clip), head: cut(bad.head),
            headBar: cut(bad.headBar), headText: cut(bad.headText),
            dot: cut(bad.dot), dotOverlap: cut(bad.dotOverlap), dotLine: cut(bad.dotLine),
-           flag: cut(bad.flag), beamGap: cut(bad.beamGap) };
+           flag: cut(bad.flag), beamGap: cut(bad.beamGap), stemDir: cut(bad.stemDir) };
 }
 """
 
@@ -672,6 +688,64 @@ with sync_playwright() as p:
         check('JS 오류(두 단) ' + tg, not errs, str(errs[:2]))
         ctx.close()
 
+    # ── 1.7 아주 좁은 화면(삼성 인터넷 글자 크게 = 화면 200px 남짓) ──
+    #   목사님 기기: '11과 · 3' 뒤의 '/ 8'이 알토 E♭ 단추에 가려지고, 조작 단추가
+    #   서로 크기가 달랐다(2026-12-11). 좁은 폭에서도 과·번호가 잘리지 않고,
+    #   네 단추(듣기·반복·60|72·메트로놈)가 같은 높이이며, 악보 칸이 화면의 절반을 넘는지.
+    NARROW = r"""
+    () => {
+      const pr = document.getElementById('progress'), inst = document.getElementById('instChip');
+      const a = pr.getBoundingClientRect(), b = inst.getBoundingClientRect();
+      const ctl = ['playBtn', 'repBtn', 'bpmSeg', 'metroBtn'].map(id => {
+        const e = document.getElementById(id), r = e.getBoundingClientRect();
+        return { id: id, h: +r.height.toFixed(1), cut: e.scrollWidth - e.clientWidth };
+      });
+      return {
+        txt: pr.textContent, cut: pr.scrollWidth - pr.clientWidth,
+        gap: b.left - a.right, right: a.right, prLeft: a.left,
+        doc: document.scrollingElement.scrollWidth - innerWidth,
+        ctl: ctl, score: document.getElementById('scoreWrap').clientHeight / innerHeight,
+        cls: document.getElementById('practice').className,
+      };
+    }"""
+    for (W, H, z, tg) in [(190, 420, 1.0, '190×420'), (197, 427, 1.0, '197×427'),
+                          (210, 480, 1.0, '210×480'), (240, 520, 1.0, '240×520'),
+                          (288, 560, 1.0, '288×560'), (360, 640, 1.45, '360×640 글자1.45')]:
+        ctx = b.new_context(viewport={'width': W, 'height': H}, locale='ko-KR')
+        page = ctx.new_page()
+        errs = []
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        page.goto(BASE, wait_until='load')
+        page.wait_for_timeout(300)
+        page.click('#coverStart')
+        page.wait_for_timeout(250)
+        if z != 1.0:
+            page.evaluate(ZOOM, z)
+            page.wait_for_timeout(200)
+            page.evaluate('() => window.dispatchEvent(new Event("resize"))')
+            page.wait_for_timeout(600)
+        # 가장 긴 제목(21과 · 10 / 10)과 목사님이 짚으신 화면(11과 · 3 / 7)
+        spots = [('21과 마지막', page.evaluate('() => window.__rb.pages.length - 1'))]
+        spots.append(('11과 거꾸로 점리듬', page.evaluate("""() => { const P = window.__rb.pages; let x = -1;
+            P.forEach((p, k) => { if (p.lesson.no === 11 && p.item.title === '거꾸로 점리듬' && x < 0) x = k; }); return x; }""")))
+        for name, idx in spots:
+            page.evaluate('n => window.__rb.go(n)', idx)
+            page.wait_for_timeout(500)
+            m = page.evaluate(NARROW)
+            check('상단 과·번호 안 잘림 %s %s' % (tg, name), m['cut'] <= 0 and m['doc'] <= 1,
+                  '%s 자름 %d · 문서넘침 %d · 오른쪽 %.1f' % (m['txt'].strip(), m['cut'], m['doc'], m['right']))
+            check('과·번호가 악기 단추에 안 가림 %s %s' % (tg, name), m['gap'] >= 0,
+                  '간격 %.1fpx' % m['gap'])
+            hs = [c['h'] for c in m['ctl']]
+            check('조작 단추 네 개 높이 같음 %s %s' % (tg, name), max(hs) - min(hs) <= 0.6,
+                  str([(c['id'], c['h']) for c in m['ctl']]))
+            check('조작 단추 글자 안 잘림 %s %s' % (tg, name), all(c['cut'] <= 0 for c in m['ctl']),
+                  str([(c['id'], c['cut']) for c in m['ctl']]))
+            check('악보 칸 화면 절반 이상 %s %s' % (tg, name), m['score'] >= 0.55,
+                  '%.1f%% %s' % (m['score'] * 100, m['cls']))
+        check('JS 오류(좁은 화면) ' + tg, not errs, str(errs[:2]))
+        ctx.close()
+
     # ── 2. 21과 전체 악보 조판 검사 (181화면) ──
     ctx = b.new_context(viewport={'width': 360, 'height': 760}, locale='ko-KR')
     page = ctx.new_page()
@@ -690,6 +764,8 @@ with sync_playwright() as p:
     check('4/4·오른괄호 여백', nm == 0, '겹침 %d %s' % (nm, m[:2]))
     ni, it = eng['inkText']
     check('기둥·갈고리·빔과 글자 겹침 없음', ni == 0, '겹침 %d %s' % (ni, it[:2]))
+    nsd, sd = eng['stemDir']
+    check('기둥 방향(가운데 줄 기준)', nsd == 0, '어긋남 %d %s' % (nsd, sd[:3]))
     ncl, cl = eng['clip']
     check('악보 밖으로 나감 없음', ncl == 0, '넘침 %d %s' % (ncl, cl[:2]))
     nh, hh = eng['head']
