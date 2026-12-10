@@ -38,6 +38,32 @@
   var STEM_HW = 0.95;      /* 기둥 굵기 1.9 의 절반 (SVG 단위) */
   var HOLE_T = 0.16;       /* 2분음표 테두리(고리) 두께 — 한 칸 s 의 배수 */
 
+  /* ── 점 (점음표·점쉼표) ──
+     예전 점은 반지름 0.15 s(오선 1.1) 로 머리에 비해 너무 작아 눈에 띄지 않았다.
+     머리 높이(오선 0.95 s · 단선 1.25 s)의 절반 남짓 되도록 키운다 —
+     오선 지름 0.49 s · 단선 지름 0.64 s. 머리 오른쪽 끝에서 점 왼쪽 끝까지
+     DOT_GAP 만큼 띄워 기둥·머리와 붙지 않게 한다. */
+  var DOT_R = { staff: 0.245, rhythm: 0.32 };     /* 점 반지름 — s 의 배수 */
+  var DOT_GAP = { staff: 0.20, rhythm: 0.22 };    /* 머리 끝 → 점 왼쪽 끝 */
+
+  function geomOfType(type) { return type === 'staff' ? HEAD_S : HEAD_R; }
+  function dotRadius(s, type) { return (type === 'staff' ? DOT_R.staff : DOT_R.rhythm) * s; }
+
+  /* 음표 머리 오른쪽 끝에서 점 오른쪽 끝까지 거리 (중심 기준 가로 폭) */
+  function dotRight(s, type) {
+    var gap = type === 'staff' ? DOT_GAP.staff : DOT_GAP.rhythm;
+    return headHalf(s, geomOfType(type)).w + gap * s + 2 * dotRadius(s, type);
+  }
+
+  /* 점의 세로 자리 — 오선은 점이 줄 위에 걸치지 않게
+     줄에 놓인 음표는 위 칸으로 살짝 올리고, 칸에 놓인 음표는 그 칸에 그대로 둔다(표준 기보).
+     단선 리듬보는 그은 줄 위로 올려 줄과 겹치지 않게 한다. */
+  function dotDy(cy, top, s, isR) {
+    if (isR) return -0.5 * s;
+    var pos = (cy - top) / s;                 /* 0 = 맨 윗줄, 정수면 줄 위, .5 면 칸 */
+    return Math.abs(pos - Math.round(pos)) < 0.05 ? -0.5 * s : 0;
+  }
+
   /* 돌린 타원의 가로·세로 반지름 */
   function headHalf(s, G) {
     var a = -HEAD_TILT * Math.PI / 180;
@@ -186,8 +212,17 @@
       ') scale(' + k.toFixed(4) + ',' + (-k).toFixed(4) + ')"/></g>';
   }
 
-  function restDot(cx, cy, s) {
-    return '<circle class="ndot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (0.19 * s).toFixed(1) + '"/>';
+  /* 점쉼표의 점 — 점음표의 점과 같은 크기·같은 여백 규칙을 쓴다 */
+  function restDot(cx, cy, s, staff) {
+    var r = (staff ? DOT_R.staff : DOT_R.rhythm) * s;
+    return '<circle class="ndot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r.toFixed(1) + '"/>';
+  }
+  function restDotX(right, s, staff) {
+    return right + (staff ? DOT_GAP.staff : DOT_GAP.rhythm) * s + (staff ? DOT_R.staff : DOT_R.rhythm) * s;
+  }
+  /* 점쉼표의 오른쪽 끝까지 (중심 기준) */
+  function restDotRight(right, s, staff) {
+    return restDotX(right, s, staff) + (staff ? DOT_R.staff : DOT_R.rhythm) * s;
   }
 
   function restGlyph(cx, cy, dur, s, onStaff) {
@@ -195,15 +230,15 @@
     if (d >= 3.5) { /* 온쉼표 — 넷째 줄 아래에 매단다 */
       return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 1.1 * s).toFixed(1) +
         '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>' +
-        (d >= 3.9 ? restDot(cx + 0.95 * s, cy - 1.5 * s, s) : '');
+        (d >= 3.9 ? restDot(restDotX(0.75 * s, s, onStaff), cy - 1.42 * s, s, onStaff) : '');
     }
     if (d >= 1.6) { /* 2분쉼표 — 가운데 줄 위에 얹는다 (점2분쉼표는 점을 찍는다) */
       return '<rect class="rest-h" x="' + (cx - 0.75 * s).toFixed(1) + '" y="' + (cy - 0.55 * s).toFixed(1) +
         '" width="' + (1.5 * s).toFixed(1) + '" height="' + (0.55 * s).toFixed(1) + '" rx="' + (0.1 * s).toFixed(1) + '"/>' +
-        (Math.abs(d - 3) < 0.02 ? restDot(cx + 0.95 * s, cy - 0.5 * s, s) : '');
+        (Math.abs(d - 3) < 0.02 ? restDot(cx + restDotX(0.75 * s, s, onStaff), cy - 0.5 * s, s, onStaff) : '');
     }
     if (d >= 1.4)  /* 점4분쉼표 */
-      return glyphRest(G_REST_Q, cx - 0.54 * s, cy, s) + restDot(cx + 0.72 * s, cy - 0.5 * s, s);
+      return glyphRest(G_REST_Q, cx - 0.54 * s, cy, s) + restDot(cx + restDotX(0.54 * s, s, onStaff), cy - 0.42 * s, s, onStaff);
     if (d >= 0.9)  /* 4분쉼표 */
       return glyphRest(G_REST_Q, cx - 0.54 * s, cy, s);
     if (d >= 0.3)  /* 8분쉼표 (셋잇단 8분쉼표 포함) */
@@ -222,14 +257,15 @@
     var flagged = isFlagged(d);
     var dotted = Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02;
     if (c.rest) {
-      if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, 0.85 * s); }   /* 가로 쉼표 */
-      else if (d >= 1.4) { R = Math.max(R, 0.95 * s); }                         /* 점4분쉼표 */
+      var rs = type === 'staff';
+      if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, restDotRight(0.75 * s, s, rs) + 0.5); }   /* 가로 쉼표 · 키운 점 */
+      else if (d >= 1.4) { R = Math.max(R, restDotRight(0.54 * s, s, rs) + 0.5); }                         /* 점4분쉼표 */
       else if (d >= 0.9) { L = Math.max(L, 0.6 * s); R = Math.max(R, 0.6 * s); }  /* 4분쉼표 */
       else if (d >= 0.3) { L = Math.max(L, 0.55 * s); R = Math.max(R, 0.55 * s); } /* 8분쉼표 */
       else { L = Math.max(L, 0.7 * s); R = Math.max(R, 0.75 * s); }              /* 16분쉼표 */
     } else {
       if (flagged) R = Math.max(R, 0.95 * s + 5.4);     /* 갈고리 */
-      if (dotted) R = Math.max(R, 1.62 * s + 1.0);      /* 점 */
+      if (dotted) R = Math.max(R, dotRight(s, type) + 0.5);   /* 키운 점 */
       if (type === 'staff' && (c.step <= -2 || c.step >= 8)) {
         L = Math.max(L, 1.72 * s); R = Math.max(R, 1.72 * s);   /* 덧줄 */
       }
@@ -409,7 +445,10 @@
           g += stem(cx, cy, up, s, STEM_MUL * s, G);
         }
         if (Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02) {
-          g += '<circle class="ndot" cx="' + (cx + headHalf(s, G).w + 0.30 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.15 * s).toFixed(1) + '"/>';
+          var dr = dotRadius(s, type);
+          var ddx = headHalf(s, G).w + (isR ? DOT_GAP.rhythm : DOT_GAP.staff) * s + dr;
+          var ddy = dotDy(cy, top, s, isR);
+          g += '<circle class="ndot" cx="' + (cx + ddx).toFixed(1) + '" cy="' + (cy + ddy).toFixed(1) + '" r="' + dr.toFixed(1) + '"/>';
         }
         heads.push({ cx: cx, sx: stemX(cx, up, s, G), cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
       }

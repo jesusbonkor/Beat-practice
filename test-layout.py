@@ -45,13 +45,13 @@ ZOOM = """(z) => {
 ENGRAVE = r"""
 () => {
   const pages = window.__rb.pages;
-  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [] };
+  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [] };
   const TOL = 0.05;
   const sw = el => {
     const cs = getComputedStyle(el);
     return cs.stroke && cs.stroke !== 'none' ? (parseFloat(cs.strokeWidth) || 0) : 0;
   };
-  let systems = 0, heads = 0;
+  let systems = 0, heads = 0, svgDots = 0;
   for (let n = 0; n < pages.length; n++) {
     window.__rb.go(n);
     const svgs = document.querySelectorAll('#scoreWrap svg.sys');
@@ -115,6 +115,26 @@ ENGRAVE = r"""
         return (ox > TOL && oy > TOL) ? [ox, oy] : null;
       };
       const glyphBoxes = glyphs.map(g => [g.tagName + '.' + (g.getAttribute('class') || ''), box(g)]);
+
+      /* (h) 점(점음표·점쉼표) — 한눈에 보이는 크기인지, 자기 음표 머리·기둥·이웃 음표·
+         쉼표와 하나도 겹치지 않는지, 오선 줄 위에 걸치지 않는지 */
+      const ysD = lines.map(l => +l.getAttribute('y1')).sort((a, b) => a - b);
+      const spD = ysD.length === 5 ? (ysD[4] - ysD[0]) / 4 : 8.2;
+      [...svg.querySelectorAll('circle.ndot')].forEach(d => {
+        const db = box(d);
+        const rr = +d.getAttribute('r');
+        svgDots++;
+        if (rr < (rhythm ? 0.28 : 0.21) * spD) bad.dot.push([tag, 'small', +(rr / spD).toFixed(3)]);
+        glyphs.forEach(g => {
+          if (g === d) return;
+          const h = hit(db, box(g));
+          if (h) bad.dotOverlap.push([tag, g.tagName.toLowerCase() + '.' + (g.getAttribute('class') || ''),
+            +h[0].toFixed(1), +h[1].toFixed(1)]);
+        });
+        ysD.forEach(y => {              /* 줄 위에 걸치지 않는다 */
+          if (db.y0 < y - 0.02 && db.y1 > y + 0.02) bad.dotLine.push([tag, +db.y0.toFixed(2), +db.y1.toFixed(2), y]);
+        });
+      });
       bars.forEach(b => {
         const a = box(b);
         glyphBoxes.forEach(([name, gb]) => {
@@ -195,11 +215,12 @@ ENGRAVE = r"""
     });
   }
   const cut = (arr) => [arr.length, arr.slice(0, 3)];
-  return { n: pages.length, systems: systems, heads: heads,
+  return { n: pages.length, systems: systems, heads: heads, dots: svgDots,
            centre: cut(bad.centre), span: cut(bad.span),
            overlap: cut(bad.overlap), mark: cut(bad.mark),
            inkText: cut(bad.inkText), clip: cut(bad.clip), head: cut(bad.head),
-           headBar: cut(bad.headBar), headText: cut(bad.headText) };
+           headBar: cut(bad.headBar), headText: cut(bad.headText),
+           dot: cut(bad.dot), dotOverlap: cut(bad.dotOverlap), dotLine: cut(bad.dotLine) };
 }
 """
 
@@ -409,6 +430,12 @@ with sync_playwright() as p:
     check('단선 머리·마디줄 겹침 없음', nhb == 0, '겹침 %d %s' % (nhb, hbb[:3]))
     nht, htt = eng['headText']
     check('단선 머리·글자 겹침 없음', nht == 0, '겹침 %d %s' % (nht, htt[:3]))
+    nd, dd = eng['dot']
+    check('점 크기(오선·단선 한눈에)', nd == 0, '점 %d개 중 작은 점 %d %s' % (eng['dots'], nd, dd[:3]))
+    ndo, dov = eng['dotOverlap']
+    check('점·음표·쉼표 겹침 없음', ndo == 0, '겹침 %d %s' % (ndo, dov[:3]))
+    ndl, dl = eng['dotLine']
+    check('점이 오선 줄 위에 걸치지 않음', ndl == 0, '걸침 %d %s' % (ndl, dl[:3]))
     ctx.close()
 
     # ── 3. 동작 검사 (360×760) ──
