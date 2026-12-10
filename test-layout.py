@@ -13,7 +13,11 @@
   (c) 4/4·오른괄호(clef)가 음표와 겹치지 않는지
   (d) 기둥·갈고리·빔이 글자와 겹치지 않는지
   (e) 기둥·갈고리·빔·글자가 악보 밖으로 나가지 않는지
-  (f) 음표 머리가 오선 한 칸(0.94 s) 안에 들어가 줄을 덮지 않는지
+  (f) 오선 음표 머리가 한 칸(0.98 s) 안에 들어가 줄을 덮지 않는지
+  (g) 단선 리듬보 음표 머리가 오선 머리보다 확실히 크고(1.15 s 이상),
+      마디줄·글자와 겹치지 않는지
+- 표지·연습 화면이 280×480·360×510(글자 1.5배 포함)에서 스크롤 없이
+  한 화면에 다 들어오는지, 악기 이름이 잘리지 않는지
 - 이전/다음·단계 이동·과 이동·체크 저장·새로고침 뒤 복원
 """
 import os, sys, json
@@ -21,6 +25,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get('BASE', 'file:///workspace/work/beat-practice-web/index.html')
 CHROME = '/workspace/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'
+os.environ.setdefault('LD_LIBRARY_PATH', '/workspace/.libroot/usr/lib/x86_64-linux-gnu:/workspace/.libroot/lib/x86_64-linux-gnu')  # 헤드리스 크롬 라이브러리
 fails, notes = [], []
 
 
@@ -40,7 +45,7 @@ ZOOM = """(z) => {
 ENGRAVE = r"""
 () => {
   const pages = window.__rb.pages;
-  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [] };
+  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [] };
   const TOL = 0.05;
   const sw = el => {
     const cs = getComputedStyle(el);
@@ -61,6 +66,32 @@ ENGRAVE = r"""
         const h = sw(el) / 2;
         return { x0: (r.left - sr.left) / k - h, y0: (r.top - sr.top) / k - h,
                  x1: (r.right - sr.left) / k + h, y1: (r.bottom - sr.top) / k + h };
+      };
+      /* 머리 하나의 그려진 크기·중심 — 타원(채운 머리·2분 고리)은 rx·ry·기울기로,
+         온음표는 getBBox 로 잰다. getBBox 는 요소 자신의 transform 을 빼고 주므로 직접 계산한다. */
+      const geomOf = el => {
+        let rx, ry, cx, cy, th = 0;
+        const tf = el.transform.baseVal.consolidate();
+        if (tf) th = Math.atan2(tf.matrix.b, tf.matrix.a);
+        const cls = el.getAttribute('class') || '';
+        if (el.tagName.toLowerCase() === 'ellipse') {
+          rx = +el.getAttribute('rx'); ry = +el.getAttribute('ry');
+          cx = +el.getAttribute('cx'); cy = +el.getAttribute('cy');
+        } else if (cls === 'nhh') {
+          const mm = el.getAttribute('d').match(/M(-?[\d.]+) [^A]*A([\d.]+) ([\d.]+)/);
+          rx = Math.abs(+mm[1]); ry = +mm[3];
+          cx = tf.matrix.e; cy = tf.matrix.f;
+        } else {
+          const bb = el.getBBox();
+          rx = bb.width / 2; ry = bb.height / 2;
+          cx = bb.x + rx + (tf ? tf.matrix.e : 0); cy = bb.y + ry + (tf ? tf.matrix.f : 0); th = 0;
+        }
+        const c = Math.cos(th), s2 = Math.sin(th);
+        return {
+          cx: cx, cy: cy,
+          w: 2 * Math.sqrt(rx * rx * c * c + ry * ry * s2 * s2),
+          h: 2 * Math.sqrt(rx * rx * s2 * s2 + ry * ry * c * c)
+        };
       };
       const tag = pages[n].lesson.no + '과 ' + (pages[n].item.no || '') + ' ' + pages[n].item.title + ' sys' + si;
       const lines = [...svg.querySelectorAll('line.sf-line')];
@@ -121,37 +152,44 @@ ENGRAVE = r"""
         }
       });
 
-      /* (f) 음표 머리 높이 — 한 칸(0.94 s) 안에 들어야 줄을 덮지 않는다.
-         칸에 놓인 음표는 위아래 줄에 닿지 않고, 줄에 놓인 음표는 제 줄만 덮는다. */
+      /* (f)(g) 음표 머리 크기 — 재어진(그려진) 상자로 잰다.
+         · 오선: 세로 높이가 한 칸의 0.98 배를 넘지 않아 위아래 줄을 덮지 않는다.
+           칸에 놓인 음표는 위아래 줄에 닿지 않고, 줄에 놓인 음표는 제 줄만 덮는다.
+         · 단선 리듬보: 위아래 줄이 없으므로 오선 머리보다 확실히 크다(세로 1.15 s 이상).
+           대신 마디줄·글자와 절대 겹치지 않아야 한다. */
       const ys = lines.map(l => +l.getAttribute('y1')).sort((a, b) => a - b);
       const sp = ys.length === 5 ? (ys[4] - ys[0]) / 4 : (ys.length === 1 ? 8.2 : 0);
       svg.querySelectorAll('g.beat').forEach(g => {
-        const e = g.querySelector('ellipse.nh'), nw = g.querySelector('path.nw');
-        let cy, h, kind;
-        if (e) {
-          const rx = +e.getAttribute('rx'), ry = +e.getAttribute('ry');
-          const th = 20 * Math.PI / 180;
-          h = 2 * Math.sqrt(Math.pow(rx * Math.sin(th), 2) + Math.pow(ry * Math.cos(th), 2));
-          h += sw(e);                       /* 2분음표 테두리까지 */
-          cy = +e.getAttribute('cy');
-          kind = e.getAttribute('class');
-        } else if (nw) {
-          const bb = nw.getBBox();
-          h = bb.height; cy = bb.y + bb.height / 2; kind = 'nw';
-        } else return;
+        const el = g.querySelector('ellipse.nh') || g.querySelector('path.nhh') || g.querySelector('path.nw');
+        if (!el) return;
+        const gm = geomOf(el);
+        const h = gm.h, w = gm.w, cy = gm.cy;
+        const bb = { x0: gm.cx - w / 2, x1: gm.cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 };
+        const kind = el.tagName === 'ellipse' ? 'nh' : (el.getAttribute('class') === 'nhh' ? 'nhh' : 'nw');
         heads++;
-        if (sp && h > 0.945 * sp) bad.head.push([tag, kind, 'height', +h.toFixed(2), +(h / sp).toFixed(3), sp]);
-        if (ys.length !== 5) return;
+        if (ys.length === 1) {
+          if (h < 1.15 * sp || w < 1.35 * sp) bad.head.push([tag, kind, 'rhythm-small', +(h / sp).toFixed(3), +(w / sp).toFixed(3), sp]);
+          if (h > 2.0 * sp) bad.head.push([tag, kind, 'rhythm-huge', +(h / sp).toFixed(3), sp]);
+          bars.forEach(b => {                 /* 단선: 머리가 마디줄을 건드리지 않는다 */
+            const o = hit(bb, box(b));
+            if (o) bad.headBar.push([tag, kind, +o[0].toFixed(1)]);
+          });
+          [...svg.querySelectorAll('.bnum, .lyr')].forEach(t => {
+            const o = hit(bb, box(t));
+            if (o) bad.headText.push([tag, kind, t.getAttribute('class'), +o[0].toFixed(1)]);
+          });
+          return;
+        }
+        if (sp && h > 0.98 * sp) bad.head.push([tag, kind, 'height', +(h / sp).toFixed(3), sp]);
         const p = (cy - ys[0]) / sp;                  /* 줄 번호 (정수면 줄 위, .5 면 칸) */
         const near = Math.round(p);
-        const top = cy - h / 2, bot = cy + h / 2;
         if (Math.abs(p - near) < 0.12) {              /* 줄 위 — 제 줄만 덮고 이웃 줄은 건드리지 않는다 */
-          if (top <= ys[near] - sp + 0.02 || bot >= ys[near] + sp - 0.02)
-            bad.head.push([tag, kind, 'line', +top.toFixed(2), +bot.toFixed(2), ys[near], sp]);
+          if (bb.y0 <= ys[near] - sp + 0.02 || bb.y1 >= ys[near] + sp - 0.02)
+            bad.head.push([tag, kind, 'line', +bb.y0.toFixed(2), +bb.y1.toFixed(2), ys[near], sp]);
         } else {                                      /* 칸 — 위아래 줄에 닿지 않는다 */
           const up = Math.floor(p), dn = Math.ceil(p);
-          if (top <= ys[up] + 0.02 || bot >= ys[dn] - 0.02)
-            bad.head.push([tag, kind, 'space', +top.toFixed(2), +bot.toFixed(2), ys[up], ys[dn], sp]);
+          if (bb.y0 <= ys[up] + 0.02 || bb.y1 >= ys[dn] - 0.02)
+            bad.head.push([tag, kind, 'space', +bb.y0.toFixed(2), +bb.y1.toFixed(2), ys[up], ys[dn], sp]);
         }
       });
     });
@@ -160,7 +198,8 @@ ENGRAVE = r"""
   return { n: pages.length, systems: systems, heads: heads,
            centre: cut(bad.centre), span: cut(bad.span),
            overlap: cut(bad.overlap), mark: cut(bad.mark),
-           inkText: cut(bad.inkText), clip: cut(bad.clip), head: cut(bad.head) };
+           inkText: cut(bad.inkText), clip: cut(bad.clip), head: cut(bad.head),
+           headBar: cut(bad.headBar), headText: cut(bad.headText) };
 }
 """
 
@@ -250,15 +289,56 @@ COVER = r"""
 }
 """
 
-SMALL = [(280, 560), (320, 640), (385, 162), (500, 235)]
+FIT = r"""
+() => {
+  const q = s => document.querySelector(s);
+  const vis = el => el && !el.hidden && getComputedStyle(el).display !== 'none';
+  const r = el => el.getBoundingClientRect();
+  const out = [];
+  const de = document.documentElement;
+  if (de.scrollHeight > innerHeight + 1) out.push(['문서 세로 스크롤', de.scrollHeight, innerHeight]);
+  const c = q('#cover');
+  if (vis(c)) {
+    if (c.scrollHeight > c.clientHeight + 1) out.push(['표지 안 스크롤', c.scrollHeight, c.clientHeight]);
+    ['#coverStart', '#coverPicker', '#coverInst'].forEach(id => {
+      const el = q(id), b = r(el);
+      if (b.width === 0) return;
+      if (b.top < -1 || b.bottom > innerHeight + 1) out.push(['표지 밖 ' + id, Math.round(b.top), Math.round(b.bottom), innerHeight]);
+    });
+    /* 악기 이름이 …로 잘리지 않는지 */
+    [...document.querySelectorAll('#coverInst button')].forEach(b => {
+      if (b.scrollWidth > b.clientWidth + 1) out.push(['악기 이름 잘림', b.textContent, b.scrollWidth, b.clientWidth]);
+      const t = b.getBoundingClientRect();
+      if (t.height > 44) out.push(['악기 단추 세로 넘침', b.textContent, Math.round(t.height)]);
+    });
+  }
+  const p = q('#practice');
+  if (vis(p)) {
+    if (p.scrollHeight > p.clientHeight + 1) out.push(['연습 화면 안 스크롤', p.scrollHeight, p.clientHeight]);
+    ['#nextBtn', '#prevBtn', '#playBtn'].forEach(id => {
+      const b = r(q(id));
+      if (b.width === 0) return;
+      if (b.top < -1 || b.bottom > innerHeight + 1) out.push(['연습 밖 ' + id, Math.round(b.top), Math.round(b.bottom), innerHeight]);
+    });
+    const sw = q('#scoreWrap');
+    const floor = Math.min(60, Math.round(innerHeight * 0.14));
+    if (sw.getBoundingClientRect().height < floor) out.push(['악보 칸 납작', Math.round(sw.getBoundingClientRect().height), floor]);
+  }
+  return out;
+}
+"""
+
+SMALL = [(280, 480), (360, 510), (280, 560), (320, 640), (385, 162), (500, 235)]
 BIG = [(360, 760), (390, 844), (760, 360), (1280, 800)]
+# 화면마다 볼 글자 배율 — 낮은 세로 화면은 삼성 인터넷 '글자 크게'를 흉내 내 1.5배까지
+ZOOMS = {(280, 480): (1.0, 1.5), (360, 510): (1.0, 1.5)}
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
 
     # ── 1. 화면 크기별 표지·연습 화면 ──
     for (W, H) in SMALL + BIG:
-        zooms = (1.0, 1.35) if (W, H) in SMALL else (1.0,)
+        zooms = ZOOMS.get((W, H)) or ((1.0, 1.35) if (W, H) in SMALL else (1.0,))
         for z in zooms:
             ctx = b.new_context(viewport={'width': W, 'height': H}, locale='ko-KR')
             page = ctx.new_page()
@@ -274,6 +354,8 @@ with sync_playwright() as p:
 
             bad = page.evaluate(COVER)
             check('표지 ' + tag, not bad, str(bad))
+            fit = page.evaluate(FIT)
+            check('표지 한 화면 ' + tag, not fit, str(fit))
 
             if page.is_visible('#coverPicker'):
                 page.click('#coverPicker')
@@ -296,6 +378,8 @@ with sync_playwright() as p:
                 if o:
                     bads.append((i, o[:2]))
             check('전체 %d화면 넘침 ' % total + tag, not bads, str(bads[:3]))
+            fit = page.evaluate(FIT)
+            check('연습 한 화면 ' + tag, not fit, str(fit))
             check('JS 오류 ' + tag, not errs, str(errs[:2]))
             ctx.close()
 
@@ -320,7 +404,11 @@ with sync_playwright() as p:
     ncl, cl = eng['clip']
     check('악보 밖으로 나감 없음', ncl == 0, '넘침 %d %s' % (ncl, cl[:2]))
     nh, hh = eng['head']
-    check('음표 머리 한 칸 안', nh == 0, '머리 %d개 중 벗어남 %d %s' % (eng['heads'], nh, hh[:3]))
+    check('음표 머리 크기(오선 한 칸·단선 크게)', nh == 0, '머리 %d개 중 어긋남 %d %s' % (eng['heads'], nh, hh[:3]))
+    nhb, hbb = eng['headBar']
+    check('단선 머리·마디줄 겹침 없음', nhb == 0, '겹침 %d %s' % (nhb, hbb[:3]))
+    nht, htt = eng['headText']
+    check('단선 머리·글자 겹침 없음', nht == 0, '겹침 %d %s' % (nht, htt[:3]))
     ctx.close()
 
     # ── 3. 동작 검사 (360×760) ──

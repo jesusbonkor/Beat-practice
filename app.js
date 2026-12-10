@@ -644,6 +644,47 @@
     document.body.classList.remove('sheet-open');
   }
 
+  /* ─────────── 한 화면에 맞추기 ───────────
+     삼성 인터넷처럼 글자를 크게 키우는 브라우저에서는 표지·연습 화면이
+     화면 아래로 넘친다. 넘칠 때만 곁다리 요소를 접어(.tight → .tighter)
+     스크롤 없이 한 화면에 다 들어오게 한다. */
+  function fitOne(box, minK, enough) {
+    if (!box || box.hidden) return;
+    box.classList.remove('tight', 'tighter');
+    box.style.zoom = '';
+    var ok = function () {
+      return box.scrollHeight <= box.clientHeight + 1 && (!enough || enough());
+    };
+    if (ok()) return;
+    box.classList.add('tight');
+    if (ok()) return;
+    box.classList.add('tighter');
+    if (ok()) return;
+    var k = Math.max(minK, box.clientHeight / box.scrollHeight);
+    if (k < 0.999) box.style.zoom = k.toFixed(3);
+  }
+  /* 악보 칸이 악보를 다 보여 줄 만큼 넉넉한가 — 모자라면 곁다리 줄을 접어 자리를 되찾는다 */
+  function scoreEnough() {
+    var sw = el.scoreWrap;
+    if (!sw) return true;
+    var need = 0, list = sw.querySelectorAll('svg.sys');
+    for (var i = 0; i < list.length; i++) need += list[i].getBoundingClientRect().height;
+    var want = Math.min(130, Math.max(72, need + 2));
+    return sw.getBoundingClientRect().height >= want;
+  }
+  var fitRaf = 0;
+  function fitScreens() {
+    fitRaf = 0;
+    var portrait = window.innerHeight >= window.innerWidth;   /* 가로 화면은 전용 배치가 따로 있다 */
+    fitOne(el.cover, 0.74, null);
+    if (portrait) fitOne(el.practice, 0.74, scoreEnough);
+    else { el.practice.classList.remove('tight', 'tighter'); el.practice.style.zoom = ''; }
+  }
+  function queueFit() {
+    if (fitRaf) return;
+    fitRaf = requestAnimationFrame(function () { fitScreens(); });
+  }
+
   /* ─────────── 이벤트 ─────────── */
   function bind() {
     var openGuide = $('[aria-label="읽는 법"]') || $('#openGuide');
@@ -654,6 +695,7 @@
       el.cover.hidden = true;
       el.picker.hidden = true;
       el.practice.hidden = false;
+      queueFit();
       var no = state.lesson || 1;
       var list = LESSON_PAGES[no];
       var start = list.indexOf(state.pos) >= 0 ? state.pos : list[0];
@@ -667,6 +709,7 @@
       el.picker.hidden = true;
       el.cover.hidden = false;
       renderCover();
+      queueFit();
     });
     el.pickerList.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-lesson]');
@@ -680,6 +723,7 @@
       el.practice.hidden = true;
       el.cover.hidden = false;
       renderCover();
+      queueFit();
     });
     el.toPicker.addEventListener('click', function () {
       if (A.playing) stopPlay(true);
@@ -788,6 +832,10 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && A.playing) stopPlay(true);
     });
+
+    window.addEventListener('resize', queueFit);
+    window.addEventListener('orientationchange', function () { setTimeout(queueFit, 120); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFit);
   }
 
   function init() {
@@ -802,6 +850,8 @@
     paintRepeat();
     paintInst();
     renderCover();
+    queueFit();
+    setTimeout(queueFit, 300);          /* 글꼴이 늦게 앉는 경우 한 번 더 */
   }
 
   init();

@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get('BASE', 'file:///workspace/work/beat-practice-web/index.html')
 CHROME = '/workspace/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'
+os.environ.setdefault('LD_LIBRARY_PATH', '/workspace/.libroot/usr/lib/x86_64-linux-gnu:/workspace/.libroot/lib/x86_64-linux-gnu')  # 헤드리스 크롬 라이브러리
 fails, notes = [], []
 
 

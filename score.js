@@ -26,20 +26,23 @@
   var STEM_MUL = 3.4 * 1.20;
 
   /* ── 음표 머리 치수 (오선 한 칸 s 의 배수) ──
-     서양악보 규격대로 머리 세로 높이가 한 칸(1.0 s)보다 조금 작아야
-     칸에 놓인 음표가 위아래 오선 줄을 덮지 않는다.
-     돌린(-20°) 타원의 세로 지름 = 2·√((rx·sin)² + (ry·cos)²),
-     2분음표는 테두리(stroke 1.2)까지 더해 0.94 s 안에 들어간다. */
-  var HEAD_RX = 0.60;      /* 가로 반지름 */
-  var HEAD_RY = 0.35;      /* 세로 반지름 → 돌린 높이 0.775 s, 테두리까지 0.933 s */
+     오선(5줄)에서는 머리 세로 높이가 한 칸(1.0 s)을 넘지 않아야
+     칸에 놓인 음표가 위아래 오선 줄을 덮지 않는다. 서양악보 규격대로
+     가로 1.22 s · 세로 0.95 s 의 통통한 타원이 되도록 잡았다(예전 0.775 s 는
+     눈에 띄게 작았다). 돌린(-20°) 타원의 세로 지름 = 2·√((rx·sin)² + (ry·cos)²).
+     단선 리듬보는 위아래에 줄이 없으므로 훨씬 크고 굵게 — 어르신이 멀리서도
+     알아보도록 오선 머리보다 확실히 크게 잡는다. */
+  var HEAD_S = { rx: 0.63, ry: 0.45 };     /* 오선: 가로 1.22 s · 세로 0.95 s */
+  var HEAD_R = { rx: 0.88, ry: 0.58 };     /* 단선 리듬보: 가로 1.70 s · 세로 1.25 s */
   var HEAD_TILT = 20;      /* 기울기(도) — 오른쪽으로 살짝 기울인다 */
   var STEM_HW = 0.95;      /* 기둥 굵기 1.9 의 절반 (SVG 단위) */
+  var HOLE_T = 0.16;       /* 2분음표 테두리(고리) 두께 — 한 칸 s 의 배수 */
 
   /* 돌린 타원의 가로·세로 반지름 */
-  function headHalf(s) {
+  function headHalf(s, G) {
     var a = -HEAD_TILT * Math.PI / 180;
     var c = Math.cos(a), sn = Math.sin(a);
-    var rx = HEAD_RX * s, ry = HEAD_RY * s;
+    var rx = G.rx * s, ry = G.ry * s;
     return {
       w: Math.sqrt(rx * rx * c * c + ry * ry * sn * sn),
       h: Math.sqrt(rx * rx * sn * sn + ry * ry * c * c)
@@ -47,16 +50,16 @@
   }
 
   /* 음표 머리에서 기둥이 붙는 x — 머리 오른쪽(위 기둥)·왼쪽(아래 기둥) 모서리 */
-  function stemX(cx, up, s) {
-    var off = headHalf(s).w - STEM_HW;
+  function stemX(cx, up, s, G) {
+    var off = headHalf(s, G).w - STEM_HW;
     return cx + (up ? off : -off);
   }
 
   /* 기둥이 머리에 닿는 y — 머리 테두리에서 시작해 안쪽으로 파고들지 않는다 */
-  function headEdgeY(cy, up, s, dx) {
+  function headEdgeY(cy, up, s, dx, G) {
     var a = -HEAD_TILT * Math.PI / 180;
     var c = Math.cos(a), sn = Math.sin(a);
-    var rx = HEAD_RX * s, ry = HEAD_RY * s;
+    var rx = G.rx * s, ry = G.ry * s;
     var P = 1 / (rx * rx), Q = 1 / (ry * ry);
     var A = P * sn * sn + Q * c * c;
     var B = 2 * dx * sn * c * (P - Q);
@@ -124,13 +127,15 @@
   }
 
   /* ── 음표 머리 ──
-     채운 머리·2분 머리는 기울인 타원, 온음표는 기울이지 않은 넓은 타원에
-     양옆 벽이 두껍고 위아래가 뾰족한 안쪽 구멍(렌즈 모양)을 evenodd로 뚫는다.
+     채운 머리는 기울인 타원, 2분음표는 같은 타원에 안쪽 구멍을 evenodd로 뚫은
+     고리(테두리 대신 채움) — 테두리 굵기를 빼지 않아도 되므로 채운 머리와
+     같은 크기로 굵게 보인다. 온음표는 기울이지 않은 넓은 타원에
+     양옆 벽이 두껍고 위아래가 뾰족한 안쪽 구멍(렌즈 모양)을 뚫는다.
      안쪽은 비어 있어 오선 줄이 머리 가운데로 그대로 지나간다. */
-  function head(cx, cy, hollow, s, whole) {
+  function head(cx, cy, hollow, s, whole, G) {
     if (whole) {
-      var wx = 0.92 * s, wy = 0.47 * s;      /* 바깥 타원 — 한 칸(0.94 s) 안에 드는 납작한 타원 */
-      var ix = 0.62 * s, iy = 0.26 * s;      /* 안쪽 렌즈 구멍 */
+      var wx = 1.02 * s, wy = 0.47 * s;      /* 바깥 타원 — 한 칸(0.94 s) 안에 드는 납작한 타원 */
+      var ix = 0.68 * s, iy = 0.25 * s;      /* 안쪽 렌즈 구멍 */
       var wd = 'M' + (-wx).toFixed(2) + ' 0' +
         'A' + wx.toFixed(2) + ' ' + wy.toFixed(2) + ' 0 1 0 ' + wx.toFixed(2) + ' 0' +
         'A' + wx.toFixed(2) + ' ' + wy.toFixed(2) + ' 0 1 0 ' + (-wx).toFixed(2) + ' 0Z' +
@@ -139,32 +144,31 @@
         'A' + ix.toFixed(2) + ' ' + iy.toFixed(2) + ' 0 0 1 ' + (-ix).toFixed(2) + ' 0Z';
       return '<path class="nw" fill-rule="evenodd" transform="translate(' + cx.toFixed(1) + ',' + cy.toFixed(1) + ')" d="' + wd + '"/>';
     }
-    var rx = HEAD_RX * s, ry = HEAD_RY * s;
-    return '<ellipse class="nh' + (hollow ? ' hollow' : '') + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
-      '" rx="' + rx.toFixed(2) + '" ry="' + ry.toFixed(2) + '" transform="rotate(-' + HEAD_TILT + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
+    var rx = G.rx * s, ry = G.ry * s;
+    var tr = 'rotate(-' + HEAD_TILT + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')';
+    if (hollow) {
+      /* 2분음표 — 바깥 타원에서 안쪽 타원을 뚫은 고리 */
+      var t = HOLE_T * s;
+      var ix2 = Math.max(0.5 * s, rx - t), iy2 = Math.max(0.4 * s, ry - t);
+      var ox = -0.12 * t, oy = 0.10 * t;    /* 구멍을 왼쪽 아래로 살짝 밀어 위·오른쪽 벽을 두껍게 */
+      function ell(cx0, cy0, ax, ay) {
+        return 'M' + (cx0 - ax).toFixed(1) + ' ' + cy0.toFixed(1) +
+          'A' + ax.toFixed(1) + ' ' + ay.toFixed(1) + ' 0 1 0 ' + (cx0 + ax).toFixed(1) + ' ' + cy0.toFixed(1) +
+          'A' + ax.toFixed(1) + ' ' + ay.toFixed(1) + ' 0 1 0 ' + (cx0 - ax).toFixed(1) + ' ' + cy0.toFixed(1) + 'Z';
+      }
+      /* 경로 좌표는 머리 중심이 원점 — translate 로 옮긴 뒤 그 자리에서 돌린다 */
+      return '<path class="nhh" fill-rule="evenodd" transform="translate(' + cx.toFixed(1) + ',' + cy.toFixed(1) +
+        ') rotate(-' + HEAD_TILT + ')" d="' + ell(0, 0, rx, ry) + ell(ox, oy, ix2, iy2) + '"/>';
+    }
+    return '<ellipse class="nh" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
+      '" rx="' + rx.toFixed(2) + '" ry="' + ry.toFixed(2) + '" transform="' + tr + '"/>';
   }
 
-  function stem(cx, cy, up, s, len) {
-    var x = stemX(cx, up, s);
-    var y1 = cy + headEdgeY(cy, up, s, x - cx);
+  function stem(cx, cy, up, s, len, G) {
+    var x = stemX(cx, up, s, G);
+    var y1 = cy + headEdgeY(cy, up, s, x - cx, G);
     var y2 = cy + (up ? -len : len);
     return '<line class="stem" x1="' + x.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>';
-  }
-
-  function flags(cx, cy, up, s, count) {
-    var x = stemX(cx, up, s);
-    var y = cy + (up ? -STEM_MUL * s : STEM_MUL * s);
-    var out = '';
-    for (var i = 0; i < count; i++) {
-      var yy = y + (up ? i * 1.05 * s : -i * 1.05 * s);
-      out += '<path class="flag" d="M' + x.toFixed(1) + ' ' + yy.toFixed(1) +
-        ' c 2.2 ' + (up ? -1.9 : 1.9) + ' 4.4 ' + (up ? -0.4 : 0.4) + ' 5.0 ' + (up ? 2.4 : -2.4) + '" />';
-    }
-    return out;
-  }
-
-  function dot(cx, cy, s) {
-    return '<circle class="ndot" cx="' + (cx + headHalf(s).w + 0.34 * s).toFixed(1) + '" cy="' + (cy - (cy % 1 === 0 ? 0.5 : 0)).toFixed(1) + '" r="' + (0.16 * s).toFixed(1) + '"/>';
   }
 
   /* ── 쉼표 ──
@@ -242,6 +246,8 @@
     var vbW = opts.vbW || 360;
     var isR = type !== 'staff';
     var s = isR ? 8.2 : 7.6;
+    var G = isR ? HEAD_R : HEAD_S;      /* 음표 머리 치수 — 단선은 더 크게 */
+    var bw = Math.max(18, Math.round(headHalf(s, G).w * 2 + 5));   /* 박자 칸 밝힘 폭 */
     var melody = opts.melody !== false && type === 'staff';
     var right = vbW - 8;
     var left = isR ? (first ? 37 : 15) : (first ? 46 : 34);
@@ -363,7 +369,7 @@
       var cx = info.x;
       var d = info.d;
       var g = '<g class="beat" data-i="' + gi + '">';
-      g += band(cx - 9, top - 16, 18, bandH, 6);
+      g += band(cx - bw / 2, top - 16, bw, bandH, 6);
       var cy, up = true, hollow = false, count = 0;
       if (!isR) {
         if (c.rest) { cy = bottom - 2 * s; up = true; }
@@ -379,7 +385,7 @@
         if (Math.abs(d - 1.5) < 0.02) hollow = false;
         /* 점4분음표는 채운 머리, 점2분음표·온음표는 빈 머리 */
         if (Math.abs(d - 3) < 0.02) hollow = true;
-        g += head(cx, cy, hollow, s, Math.abs(d - 4) < 0.02);
+        g += head(cx, cy, hollow, s, Math.abs(d - 4) < 0.02, G);
         if (!isR && c.step <= -2) {
           g += '<line class="sf-ledger" x1="' + (cx - 0.87 * s).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + 0.87 * s).toFixed(1) + '" y2="' + cy + '"/>';
         }
@@ -389,23 +395,23 @@
         if (Math.abs(d - 4) < 0.02) {
           /* 온음표: 기둥 없음 */
         } else if (Math.abs(d - 2) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s, G);
         } else if (Math.abs(d - 0.5) < 0.02 || Math.abs(d - 0.75) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s, G);
           count = 1;
         } else if (Math.abs(d - 0.25) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s, G);
           count = 2;
         } else if (Math.abs(d - 1 / 3) < 0.02 || Math.abs(d - 2 / 3) < 0.02) {
-          g += stem(cx, cy, up, s, STEM_MUL * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s, G);
           count = 1;
         } else {
-          g += stem(cx, cy, up, s, STEM_MUL * s);
+          g += stem(cx, cy, up, s, STEM_MUL * s, G);
         }
         if (Math.abs(d - 1.5) < 0.02 || Math.abs(d - 3) < 0.02) {
-          g += '<circle class="ndot" cx="' + (cx + headHalf(s).w + 0.30 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.15 * s).toFixed(1) + '"/>';
+          g += '<circle class="ndot" cx="' + (cx + headHalf(s, G).w + 0.30 * s).toFixed(1) + '" cy="' + (cy - (Math.abs((cy - top) / s % 2) > 0.5 ? 0.45 * s : -0.45 * s)).toFixed(1) + '" r="' + (0.15 * s).toFixed(1) + '"/>';
         }
-        heads.push({ cx: cx, sx: stemX(cx, up, s), cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
+        heads.push({ cx: cx, sx: stemX(cx, up, s, G), cy: cy, up: up, count: count, i: gi, dur: d, t: c.t, m: c.m || 0 });
       }
       g += '</g>';
       notes += g;
