@@ -249,17 +249,25 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
 
 /* ───────── 악보 (SVG) ───────── */
 .score-wrap svg text{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif}
-.sf-line{stroke:#2b4a68;stroke-width:1.2;stroke-linecap:round}
-.sf-bar{stroke:#2b4a68;stroke-width:1.6}
-.sf-bar-thick{stroke:#2b4a68;stroke-width:4.2}
-.sf-ledger{stroke:#2b4a68;stroke-width:1.4}
+/* 오선·단선 가로줄 — 2026-12-11i 목사님 지시("5선보의 가로줄도 조금 더 진해야 해.
+   조금만 더, 한 10%만 더 진하게")로 굵기를 1.2 → 1.32(+10%), 빛을 #2b4a68 → #26425e
+   (밝기 약 4% 낮춤)로 올렸다. 굵기와 진하기를 합치면 잉크가 약 14% 늘어
+   지시한 10~15% 안에 든다. 마디줄·덧줄도 같은 빛으로 맞춰 가로줄만 도드라지지 않게 한다.
+   2분음표 빈 머리 안을 지나는 줄은 머리 구멍(한 칸의 0.46 s)보다 훨씬 가늘어
+   머리를 덮지 않는다. */
+.sf-line{stroke:#26425e;stroke-width:1.32;stroke-linecap:round}
+.sf-bar{stroke:#26425e;stroke-width:1.6}
+.sf-bar-thick{stroke:#26425e;stroke-width:4.2}
+.sf-ledger{stroke:#26425e;stroke-width:1.4}
 .sf-clef{fill:#16324f}
 .sf-time{fill:#16324f;font-weight:800;text-anchor:middle}
 .sf-mnum{fill:#9db6cd;font-size:7px;font-weight:700}
 .nh{fill:#16324f;transition:fill .07s linear}
 .nhh{fill:#16324f;transition:fill .07s linear}
 .nw{fill:#16324f;transition:fill .07s linear}
-.stem{stroke:#16324f;stroke-width:1.9;stroke-linecap:round;transition:stroke .07s linear}
+/* 기둥 — 2026-12-11i 목사님 지시("음표의 기둥이 조금 더 진해야 하고 … 한 10%만 더")로
+   1.9 → 2.1 (약 10.5% 굵게). score.js 의 STEM_HW(1.05 = 2.1 의 절반)와 반드시 같게 둔다. */
+.stem{stroke:#16324f;stroke-width:2.1;stroke-linecap:round;transition:stroke .07s linear}
 .flag{fill:#16324f;stroke:none}
 .beam{stroke:#16324f;stroke-width:3.6;stroke-linecap:round}
 .beam.thin{stroke-width:2.6}
