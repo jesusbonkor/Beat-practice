@@ -65,6 +65,11 @@
 
   /* 악보 칸에 한 화면에 보이는 단 — 언제나 딱 두 단, 그 사이 여백 */
   var SYS_GAP = 8;
+  /* 세로 화면 악보 크기 — 2026-12-11h 목사님 지시("악보를 10%만 줄이고 버튼을 10%만 늘려.
+     더 크게, 더 키워"). 아래 단추가 21→27px 로 커진 몫까지 합쳐 같은 판(g)보다 악보가
+     오선 한 칸 기준 197×427 −10%, 288×560 −9%, 360×740 글자1.45배 −8%,
+     응용곡 페이지 −12~15% 로 작아졌다. 가로 화면은 전용 배치라 그대로 둔다. */
+  var SCORE_K = 0.87;
 
   function buildSystems(p) {
     var meas = p.item.measures;
@@ -490,6 +495,8 @@
     /* 악보 칸에는 언제나 딱 두 단(1단·2단)만 — 한 단짜리 짧은 연습은 한 단이 가운데에. */
     var per = nSys >= 2 ? 2 : 1;
     var slotH = availH > 40 ? Math.floor((availH - SYS_GAP * (per - 1)) / per) : 0;
+    /* 세로는 단추가 커진 만큼 악보를 조금 줄여 그린다(h 판) — 남는 자리는 단 아래 숨 쉬는 여백 */
+    var fitH = slotH && !wide ? Math.round(slotH * SCORE_K) : slotH;
     var base = wide ? 520 : (isSong ? (nSys <= 1 ? 288 : (nSys === 2 ? 316 : 342)) : 342);
     var make = function (sys, vw, k) {
       var b0 = sys.measureNo - 1;
@@ -521,7 +528,7 @@
         if (x.height > hMaxK) hMaxK = x.height;
       });
       /* 화면에서 오선 한 칸이 몇 px 이 되는가 — preserveAspectRatio(meet) 로 줄어드는 비율 */
-      var sc = Math.min(availW > 0 ? availW / w : 1, (slotH > 0 && hMaxK > 0) ? slotH / hMaxK : 1e9);
+      var sc = Math.min(availW > 0 ? availW / w : 1, (fitH > 0 && hMaxK > 0) ? fitH / hMaxK : 1e9);
       return { out: o, vbW: w, hMax: hMaxK, tight: hard, pq: sq, px: sMax * sc };
     };
     var trial = function (k, clampMin, clampMax) {
@@ -529,8 +536,8 @@
       var hMaxK = 0;
       d.forEach(function (o) { hMaxK = Math.max(hMaxK, o.height || 0); });
       var w = base;
-      if (availW > 80 && slotH > 30 && hMaxK > 0) {
-        w = Math.round(hMaxK * availW / slotH);
+      if (availW > 80 && fitH > 30 && hMaxK > 0) {
+        w = Math.round(hMaxK * availW / fitH);
         /* 너무 좁히면 음표가 서로 부딪히므로 제 크기의 0.4배까지만, 너무 넓혀 우표만 해지면
            2.6배까지만. */
         w = Math.max(Math.round(base * clampMin), Math.min(w, Math.round(base * clampMax)));
@@ -779,6 +786,8 @@
     svgs.forEach(function (svg, i) {
       svg.style.width = '100%';
       svg.style.maxWidth = 'none';
+      /* 단 칸은 슬롯 높이 그대로 두고, 그 안에 줄인 악보(preserveAspectRatio)가 가운데 놓인다 —
+         두 단이 화면을 꽉 채우면서도 위아래에 숨 쉬는 여백이 생긴다(2026-12-11h) */
       svg.style.height = slotH ? slotH + 'px' : '';
       svg.style.marginBottom = (i < n - 1 ? SYS_GAP : 0) + 'px';
     });

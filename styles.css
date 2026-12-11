@@ -542,29 +542,30 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .lamps i{width:14px;height:14px;font-size:8px}
   .ex-tip{padding:1.5px 5px;font-size:10px;max-height:2.6em}
 
-  /* 조작 단추 — 듣기·반복 / 60|72·메트로놈 을 2×2 로 똑같은 크기로,
-     높이 21px·글자 10.8px·굵기 600 으로 더 납작하게
-     (2026-12-11 목사님: "아래 버튼, 4개짜리 아래 버튼, 더 작게 해") */
+  /* 조작 단추 — 듣기·반복 / 60|72·메트로놈 을 2×2 로 똑같은 크기로.
+     2026-12-11h 목사님: "버튼을 10%만 늘려. 더 크게, 더 키워" —
+     납작하게 줄였던 21px 에서 27px(+29%)로 키우고 글자도 12.4px 로 올려 누르기 쉽게 했다.
+     네 단추 높이는 어느 화면에서든 꼭 같다(test-layout 이 검사). */
   .controls{display:grid;grid-template-columns:1fr 1fr;gap:2px}
-  .play-btn{min-height:0;height:21px;font-size:10.8px;font-weight:600;border-radius:7px;gap:2px;
-    box-shadow:0 2px 0 var(--cobalt-d),0 3px 7px rgba(31,95,216,.16)}
+  .play-btn{min-height:0;height:27px;font-size:12.4px;font-weight:700;border-radius:9px;gap:3px;
+    box-shadow:0 2.5px 0 var(--cobalt-d),0 3px 8px rgba(31,95,216,.18)}
   .play-btn .pb-txt{white-space:nowrap;line-height:1}
-  /* 반복 단추 — 아이콘과 이름을 한 줄에 두어 높이를 21px 로 못박는다 */
-  .rep-btn{width:auto;min-width:0;height:21px;min-height:0;border-radius:7px;font-size:10.8px;font-weight:600;
-    flex-direction:row;gap:2px;padding:0 3px;overflow:hidden}
-  .rep-btn .ri{font-size:10.5px;line-height:1}
-  .rep-btn .rl{font-size:10.8px;line-height:1}
+  /* 반복 단추 — 아이콘과 이름을 한 줄에 두어 높이를 27px 로 못박는다 */
+  .rep-btn{width:auto;min-width:0;height:27px;min-height:0;border-radius:9px;font-size:12.4px;font-weight:700;
+    flex-direction:row;gap:3px;padding:0 3px;overflow:hidden}
+  .rep-btn .ri{font-size:12.2px;line-height:1}
+  .rep-btn .rl{font-size:12.4px;line-height:1}
   /* .play-row/.ctrl-row 를 풀어 네 단추가 같은 격자에 서게 한다 */
   .play-row,.ctrl-row{display:contents}
-  .seg{display:flex;border-radius:7px;min-width:0;height:21px;overflow:hidden}
-  .seg button{flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0 3px;font-size:10.5px;font-weight:600;white-space:nowrap}
-  .toggle{min-height:0;height:21px;border-radius:7px;font-size:10.5px;font-weight:600;min-width:0;flex:1 1 auto;padding:0 3px;white-space:nowrap;overflow:hidden}
-  .tg-box{width:10px;height:10px;border-radius:3px;font-size:7px}
+  .seg{display:flex;border-radius:9px;min-width:0;height:27px;overflow:hidden}
+  .seg button{flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0 3px;font-size:12px;font-weight:700;white-space:nowrap}
+  .toggle{min-height:0;height:27px;border-radius:9px;font-size:12.2px;font-weight:700;min-width:0;flex:1 1 auto;padding:0 3px;white-space:nowrap;overflow:hidden}
+  .tg-box{width:12px;height:12px;border-radius:3px;font-size:8px}
 
-  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:21px;font-size:10.8px}
+  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:27px;font-size:12.4px}
   .pager{padding-top:1px}
-  .pg-btn{min-height:0;height:22px;font-size:9.8px;padding:0 8px}
-  .practice.tighter .pg-btn{min-height:0;height:21px}
+  .pg-btn{min-height:0;height:26px;font-size:11.2px;padding:0 10px}
+  .practice.tighter .pg-btn{min-height:0;height:25px}
 }
 
 /* 단계 탭 — 폰에서는 '1단계' 대신 숫자만 (아홉 단계도 한 줄에 다 들어가게) */
