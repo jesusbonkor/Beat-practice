@@ -308,8 +308,6 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
 /* 단추 안에 긴 말이 안 들어가면(아주 좁은 화면 + 큰 글자) 짧은 말로 바꾼다 — JS 가 잰다 */
 .cycle-badge.small .cb-full{display:none}
 .cycle-badge.small .cb-short{display:inline}
-/* 혼자 부는 차례 — 악보 칸 둘레에 따뜻한 빛테를 둘러 눈이 악보로 가게 한다(박스 그림자라 자리·높이 그대로) */
-.score-wrap.cyc-solo{box-shadow:0 0 0 2px #ffcf8a,0 0 14px rgba(255,170,60,.35)}
 
 /* ───────── 좁은 화면 · 삼성 인터넷 글자 크게 (280px 폭) ───────── */
 @media (max-width:420px){

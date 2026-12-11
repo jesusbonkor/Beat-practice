@@ -655,7 +655,7 @@
   var cycleShown = '';
   /* 반복·교대 바퀴 표시 — 2026-12-11l
      악보 위에 띄우던 배지를 악보 밖(반복·교대 단추 안)으로 옮겼다. 악보를 1px 도 가리지 않고
-     맨 위 안내 줄 높이도 그대로다. 혼자 부는 차례에는 악보 칸 둘레에 따뜻한 빛테를 두른다. */
+     자리(높이·폭)도 그대로다. */
   var CYCLE_TXT = {
     sound: ['🎵 소리 + 박자', '🎵소리'],
     solo: ['🥁 혼자 불기', '🥁혼자']
@@ -667,7 +667,6 @@
       if (!b.hidden) {
         b.hidden = true; cycleShown = '';
         el.repBtn.removeAttribute('data-cyc');
-        if (el.scoreWrap) el.scoreWrap.classList.remove('cyc-solo');
       }
       return;
     }
@@ -688,7 +687,6 @@
     el.repBtn.setAttribute('aria-label', solo
       ? '교대 2바퀴째 — 메트로놈만 나옵니다. 혼자 불어 보세요'
       : '소리와 박자를 함께 냅니다');
-    if (el.scoreWrap) el.scoreWrap.classList.toggle('cyc-solo', solo);
   }
   function paintInst() {
     var it = curInst();
