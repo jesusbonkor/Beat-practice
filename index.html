@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="박자에 원수갚기">
-<link rel="stylesheet" href="styles.css?v=20261211k">
+<link rel="stylesheet" href="styles.css?v=20261211l">
 </head>
 <body>
 
@@ -136,7 +136,7 @@
 
       <p class="status" id="status"><span id="statusTxt">▶ 를 누르면 4박 예비 후 시작합니다</span></p>
 
-      <div class="score-wrap" id="scoreWrap"><span class="cycle-badge" id="cycleBadge" hidden></span></div>
+      <div class="score-wrap" id="scoreWrap"></div>
 
       <div class="lamps" id="lamps" aria-hidden="true">
         <i data-l="0">1</i><i data-l="1">2</i><i data-l="2">3</i><i data-l="3">4</i>
@@ -153,6 +153,7 @@
           <button class="rep-btn" id="repBtn" type="button" aria-pressed="false" data-mode="off" aria-label="반복: 끔">
             <span class="ri" id="repIco" aria-hidden="true">🔁</span>
             <span class="rl" id="repLbl">반복</span>
+            <span class="cycle-badge" id="cycleBadge" hidden><span class="cb-full"></span><span class="cb-short"></span></span>
           </button>
         </div>
         <div class="ctrl-row">
@@ -209,6 +210,7 @@
         <ul class="rule-list">
           <li><b>반복(🎵 같이)</b> — 곡이 끝나면 처음부터 계속, 소리와 박자를 함께 냅니다.</li>
           <li><b>교대(🥁 교대)</b> — 홀수 바퀴는 소리+박자, 짝수 바퀴는 <b>메트로놈만</b> 나와 혼자 불어 봅니다.</li>
+          <li>재생하는 동안에는 그 단추에 지금 차례가 나옵니다 — <b>🎵 소리 + 박자</b> / <b>🥁 혼자 불기</b>.</li>
           <li>버튼을 누를 때마다 <b>끔 → 같이 → 교대</b> 순서로 바뀝니다.</li>
         </ul>
       </div>
@@ -245,8 +247,8 @@
   </div>
 </div>
 
-<script src="data.js?v=20261211k"></script>
-<script src="score.js?v=20261211k"></script>
-<script src="app.js?v=20261211k"></script>
+<script src="data.js?v=20261211l"></script>
+<script src="score.js?v=20261211l"></script>
+<script src="app.js?v=20261211l"></script>
 </body>
 </html>

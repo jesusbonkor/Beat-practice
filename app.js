@@ -306,9 +306,9 @@
       setStatus('끝! 다시 들으려면 ▶');
       return;
     }
-    var g = (now - A.t0) / A.step - A.countIn;   /* 박 단위, 곡 시작부터 */
-    var p = A.page;
-    if (state.repeat !== 'off' && p.total > 0) g = g % p.total;
+    var gAbs = (now - A.t0) / A.step - A.countIn;   /* 박 단위, 곡 시작부터(바퀴 수를 세는 값) */
+    var g = gAbs, p = A.page;
+    if (state.repeat !== 'off' && p.total > 0) g = ((gAbs % p.total) + p.total) % p.total;
     if (g < 0) {
       paintHighlight(-1, Math.floor(g) + A.countIn);
     } else {
@@ -325,7 +325,11 @@
       }
       paintHighlight(idx, Math.floor(g % 4));
     }
-    if (state.repeat !== 'off' && p.total > 0) paintCycle(true, Math.floor(Math.max(0, g) / p.total) + 1);
+    /* 몇 번째 바퀴인가 — 예전에는 g 를 p.total 로 나눈 뒤라 늘 1바퀴로 나와
+       교대의 '혼자' 차례가 한 번도 표시되지 않았다(2026-12-11l 수정). */
+    if (state.repeat !== 'off' && p.total > 0) {
+      paintCycle(true, gAbs > 0 ? Math.floor(gAbs / p.total) + 1 : 1);
+    }
     A.raf = requestAnimationFrame(tick);
   }
 
@@ -462,7 +466,7 @@
     el.exGuide.textContent = p.item.guide || p.stage.desc || '';
     el.exTip.textContent = p.item.tip || p.stage.desc || '';
     el.exTip.hidden = !(p.item.tip || p.stage.desc);
-    el.tempoLbl.textContent = p.item.tempo || '♩ = 60';
+    paintTempo(p);
 
     renderChecks(p);
     paintChecks(p);
@@ -594,9 +598,7 @@
     var steps = p.systems.length <= 2
       ? '<p class="practice-steps"><b>이 순서로</b> 발로 박 밟으며 숫자 세기 → 손뼉 → 색소폰</p>' : '';
     el.scoreWrap.innerHTML = '<div class="score-inner">' + html +
-      (note ? '<p class="score-note">' + esc(note) + '</p>' : '') + steps + '</div>' +
-      '<span class="cycle-badge" id="cycleBadge" hidden></span>';
-    el.cycleBadge = document.getElementById('cycleBadge');
+      (note ? '<p class="score-note">' + esc(note) + '</p>' : '') + steps + '</div>';
     lastSys = null;
     scoreFit();
   }
@@ -651,11 +653,22 @@
     el.repLbl.textContent = m === 'alternate' ? '교대' : (m === 'together' ? '같이' : '반복');
   }
   var cycleShown = '';
+  /* 반복·교대 바퀴 표시 — 2026-12-11l
+     악보 위에 띄우던 배지를 악보 밖(반복·교대 단추 안)으로 옮겼다. 악보를 1px 도 가리지 않고
+     맨 위 안내 줄 높이도 그대로다. 혼자 부는 차례에는 악보 칸 둘레에 따뜻한 빛테를 두른다. */
+  var CYCLE_TXT = {
+    sound: ['🎵 소리 + 박자', '🎵소리'],
+    solo: ['🥁 혼자 불기', '🥁혼자']
+  };
   function paintCycle(show, num) {
     var b = el.cycleBadge;
     if (!b) return;
     if (!show || state.repeat === 'off') {
-      if (!b.hidden) { b.hidden = true; cycleShown = ''; }
+      if (!b.hidden) {
+        b.hidden = true; cycleShown = '';
+        el.repBtn.removeAttribute('data-cyc');
+        if (el.scoreWrap) el.scoreWrap.classList.remove('cyc-solo');
+      }
       return;
     }
     var solo = (state.repeat === 'alternate') && (num % 2 === 0);
@@ -664,7 +677,18 @@
     cycleShown = key;
     b.hidden = false;
     b.className = 'cycle-badge' + (solo ? ' solo' : '');
-    b.textContent = solo ? '🥁 메트로놈만 · 혼자 불어 보기' : '🎵 소리 + 박자';
+    var t = CYCLE_TXT[key];
+    var full = b.querySelector('.cb-full'), short = b.querySelector('.cb-short');
+    if (full && short) { full.textContent = t[0]; short.textContent = t[1]; }
+    else b.textContent = t[0];
+    el.repBtn.setAttribute('data-cyc', key);
+    /* 긴 말이 단추 안에 안 들어가면(아주 좁은 화면 + 큰 글자) 짧은 말로 — 지금 폭을 재서 정한다 */
+    b.classList.remove('small');
+    if (full && b.scrollWidth > b.clientWidth + 1) b.classList.add('small');
+    el.repBtn.setAttribute('aria-label', solo
+      ? '교대 2바퀴째 — 메트로놈만 나옵니다. 혼자 불어 보세요'
+      : '소리와 박자를 함께 냅니다');
+    if (el.scoreWrap) el.scoreWrap.classList.toggle('cyc-solo', solo);
   }
   function paintInst() {
     var it = curInst();
@@ -690,6 +714,21 @@
         '<span class="il-sub">' + i.read + '</span>' +
         '<span class="il-check" aria-hidden="true">✓</span></button></li>';
     }).join('');
+  }
+  /* 빠르기 표시 — 책에 적힌 ♩= (항상 60) 가 아니라, 지금 실제로 연습하는 빠르기를 보여 준다.
+     2026-12-11l 목사님 사진: 위에는 ♩ = 60 인데 아래 단추는 ♩72 가 켜져 있어 어느 쪽이 맞는지 알 수 없었다. */
+  function paintTempo(p) {
+    if (!el.tempoLbl) return;
+    el.tempoLbl.textContent = '♩ = ' + state.bpm;
+    var book = (p && p.item && p.item.tempo) || '';
+    var same = book.replace(/\s+/g, '') === ('♩=' + state.bpm);
+    if (book && !same) {
+      el.tempoLbl.title = '책 표기 ' + book + ' · 지금은 ♩ = ' + state.bpm + '로 연습합니다';
+      el.tempoLbl.setAttribute('aria-label', '빠르기 분당 ' + state.bpm + '박 (책 표기 ' + book + ')');
+    } else {
+      el.tempoLbl.removeAttribute('title');
+      el.tempoLbl.setAttribute('aria-label', '빠르기 분당 ' + state.bpm + '박');
+    }
   }
   function setInst(id) {
     if (!INST_BY_ID[id] || state.inst === id) { paintInst(); return; }
@@ -865,6 +904,11 @@
         lastSys = null;
       }
     }
+    /* 화면 폭이 바뀌면 단추 안 차례 표시도 다시 재어 — 긴 말이 들어갈 자리인지 */
+    if (state.repeat !== 'off' && el.cycleBadge && !el.cycleBadge.hidden) {
+      cycleShown = '';
+      paintCycle(true, A.cycles || 1);
+    }
     queueFit();
   }
   function fitScreens() {
@@ -969,6 +1013,7 @@
       $$('button', el.bpmSeg).forEach(function (x) { x.className = x === b ? 'on' : ''; });
       var was = A.playing, p = curPage();
       if (was) stopPlay(true);
+      paintTempo(p);
       idleStatus(p);
       if (was) startPlay(p);
     });
@@ -1058,6 +1103,7 @@
     go: go, goLesson: goLesson, start: function () { return startPlay(curPage()); },
     stop: function () { stopPlay(true); }, score: RBScore, cur: curPage,
     setInst: setInst, isDone: isDone, pageId: pageId,
+    paintCycle: paintCycle, paintTempo: paintTempo,
     stepToMidi: stepToMidi, soundMidi: function (step) { return stepToMidi(step) - curInst().tr; },
     /* 검수용 — 재생 중 하이라이트가 단을 넘어갈 때의 자동 추적을 흉내 낸다 */
     follow: function (i) { paintHighlight(i); return el.scoreWrap.scrollTop; },
