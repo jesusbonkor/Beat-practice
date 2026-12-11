@@ -12,7 +12,8 @@
   (b) 마디줄·겹세로줄이 음표머리·기둥·점·갈고리·쉼표·덧줄과 하나도 겹치지 않는지
   (c) 4/4·오른괄호(clef)가 음표와 겹치지 않는지, 박자표 숫자의 잉크가 제 줄에 앉는지
       (위 숫자 잉크 가운데 = 4번째 줄, 아래 숫자 잉크 가운데 = 2번째 줄, 경계 = 가운데 줄,
-       단선 리듬보는 그은 줄을 가운데 두고 위아래 대칭 — 2026-12-11j 목사님 지시)
+       단선 리듬보는 그은 줄을 가운데 두고 위아래 대칭 — 2026-12-11j 목사님 지시.
+       굵기는 화면의 CSS(.sf-time)에서 읽어 잰다 — 2026-12-11k 에서 800 → 600 으로 바뀜)
   (d) 기둥·갈고리·빔이 글자와 겹치지 않는지
   (e) 기둥·갈고리·빔·글자가 악보 밖으로 나가지 않는지
   (f) 오선 음표 머리가 한 칸(0.98 s) 안에 들어가 줄을 덮지 않는지
@@ -151,7 +152,10 @@ ENGRAVE = r"""
         const sTs = parseFloat(svg.dataset.s || 0) || 8.2;
         const inkOf = t => {
           const fs = +t.getAttribute('font-size');
-          cvx.font = '800 100px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
+          /* 굵기는 CSS 에서 온 값 그대로 재야 한다(2026-12-11k 에서 800 → 600 으로
+             바뀌어도 검사가 같은 글꼴로 재도록). */
+          const w = (window.getComputedStyle(t).fontWeight || '600').trim();
+          cvx.font = w + ' 100px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
           const m = cvx.measureText(t.textContent);
           /* 잉크가 기준선 아래로 안 내려오는 숫자(4·7 등)는 descent 가 0 이다 —
              0 을 대략값으로 바꾸지 않도록 null 만 대비한다. */

@@ -260,7 +260,7 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
 .sf-bar-thick{stroke:#26425e;stroke-width:4.2}
 .sf-ledger{stroke:#26425e;stroke-width:1.4}
 .sf-clef{fill:#16324f}
-.sf-time{fill:#16324f;font-weight:800;text-anchor:middle}
+.sf-time{fill:#16324f;font-weight:600;text-anchor:middle}
 .sf-mnum{fill:#9db6cd;font-size:7px;font-weight:700}
 .nh{fill:#16324f;transition:fill .07s linear}
 .nhh{fill:#16324f;transition:fill .07s linear}

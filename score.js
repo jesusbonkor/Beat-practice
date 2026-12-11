@@ -185,8 +185,14 @@
      그 숫자의 "잉크"가 기준선 위·아래로 얼마나 뻗는지 캔버스 measureText 로 재어
      (actualBoundingBoxAscent/Descent) 잉크의 한가운데가 목표한 줄에 오도록 앉힌다.
      기기마다 글꼴이 달라도(Pretendard·삼성 인터넷 기본 글꼴) 같은 자리에 온다. */
-  var TS_W = 800;            /* .sf-time 의 font-weight 와 같게 둔다 */
-  var TS_INK = 1.9;          /* 숫자 잉크 높이(오선 한 칸 s 의 배수) — 두 칸에 0.05 s 씩 여유 */
+  /* 2026-12-11k 목사님 지시: "4분의 3박, 4분의 4박 박자표를 그렇게 굵게 크게 쓰면 어떡해!
+     올리기만 하랬더니 그렇죠." — j 에서 자리만 올리면서 굵기 800 · 잉크 1.9 칸으로
+     커져 투박해 보였다. 크기는 두 칸에 넣되 j 이전(글자 크기 1.85 s, 잉크 약 1.37 s)
+     처럼 작고 단정하게 1.32 칸으로, 굵기는 800 → 600(SemiBold)으로 낮춘다.
+     1.32 칸이면 4번째 줄·2번째 줄에 잉크 가운데를 둔 채 가운데 줄 위아래로
+     0.34 칸씩 여유가 남아 두 숫자가 오선을 꽉 채우지 않는다. */
+  var TS_W = 600;            /* .sf-time 의 font-weight 와 같게 둔다 */
+  var TS_INK = 1.32;         /* 숫자 잉크 높이(오선 한 칸 s 의 배수) — 두 칸에 0.34 s 씩 여유 */
   var TS_FONT = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
   var tsMeasured = {};
   /* 그 숫자의 잉크가 기준선 위로 a, 아래로 d 만큼 뻗는 비율(글자 크기 1 기준) */
