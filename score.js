@@ -176,6 +176,51 @@
     return '따';
   }
 
+  /* ── 박자표 (4/4 · 3/4 · 2/4 · 6/8 …) ──
+     2026-12-11j 목사님 지시: "4분의 4박자, 4분의 3박자 박자 표시가 5선부 가운데 줄(시)
+     기준으로 중앙에 위치해야 하는데 지금 밑으로 내려와 있어."
+     정식 기보대로 위 숫자는 맨 윗줄(5번째 줄)과 가운데 줄(3번째 줄) 사이에, 아래 숫자는
+     가운데 줄과 맨 아랫줄(1번째 줄) 사이에 앉고, 두 숫자의 경계가 정확히 가운데 줄에 온다.
+     글자의 기준선(y)을 눈대중으로 잡으면 글꼴·굵기마다 반 칸씩 밀리므로, 지금 글꼴에서
+     그 숫자의 "잉크"가 기준선 위·아래로 얼마나 뻗는지 캔버스 measureText 로 재어
+     (actualBoundingBoxAscent/Descent) 잉크의 한가운데가 목표한 줄에 오도록 앉힌다.
+     기기마다 글꼴이 달라도(Pretendard·삼성 인터넷 기본 글꼴) 같은 자리에 온다. */
+  var TS_W = 800;            /* .sf-time 의 font-weight 와 같게 둔다 */
+  var TS_INK = 1.9;          /* 숫자 잉크 높이(오선 한 칸 s 의 배수) — 두 칸에 0.05 s 씩 여유 */
+  var TS_FONT = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
+  var tsMeasured = {};
+  /* 그 숫자의 잉크가 기준선 위로 a, 아래로 d 만큼 뻗는 비율(글자 크기 1 기준) */
+  function tsInk(txt) {
+    if (tsMeasured[txt]) return tsMeasured[txt];
+    var a = 0.72, d = 0.02, m = null;          /* 잴 수 없는 브라우저에서 쓰는 대략값 */
+    try {
+      if (typeof document !== 'undefined' && document.createElement) {
+        var c = document.createElement('canvas').getContext('2d');
+        if (c) { c.font = TS_W + ' 100px ' + TS_FONT; m = c.measureText(txt); }
+      }
+    } catch (e) { m = null; }
+    if (m && m.actualBoundingBoxAscent > 0) {
+      a = m.actualBoundingBoxAscent / 100;
+      d = Math.max(0, (m.actualBoundingBoxDescent || 0) / 100);
+    }
+    tsMeasured[txt] = { a: a, d: d };
+    return tsMeasured[txt];
+  }
+  /* 위·아래 숫자를 잉크 가운데가 각각 yUp·yDn 에 오도록 그린다(두 숫자 크기는 같게) */
+  function timeSig(cx, yUp, yDn, s, numer, denom) {
+    var ref = tsInk('4');
+    var fs = TS_INK * s / Math.max(0.1, ref.a + ref.d);   /* 잉크 높이를 두 칸에 맞춤 */
+    var pair = [[numer, yUp], [denom, yDn]], out = '';
+    for (var i = 0; i < 2; i++) {
+      var t = String(pair[i][0] == null ? 4 : pair[i][0]);
+      var k = tsInk(t);
+      var base = pair[i][1] + (k.a - k.d) / 2 * fs;        /* 잉크 한가운데 ↔ 기준선 */
+      out += '<text class="sf-time" x="' + cx.toFixed(1) + '" y="' + base.toFixed(2) +
+        '" font-size="' + fs.toFixed(2) + '">' + t + '</text>';
+    }
+    return out;
+  }
+
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
@@ -394,6 +439,9 @@
     /* big — 세로 화면의 한 마디 단. 음표를 크게 그리도록 s 를 키우고,
        세로 자리(위 기둥·박자 숫자·구음 줄)도 s 에 맞춰 잡는다(2026-12-11 목사님 지시). */
     var big = !!opts.big;
+    /* 박자표 — [위 숫자, 아래 숫자]. 지금 책의 21과는 모두 4/4 이고,
+       3/4·2/4·6/8 곡을 넣을 때는 opts.ts 만 넘기면 그 숫자로 그린다. */
+    var ts = opts.ts || [4, 4];
     var vbW = opts.vbW || (wide ? 520 : 360);
     var isR = type !== 'staff';
     var s = (big ? (isR ? 16 : 15) : (wide ? (isR ? 13.5 : 12.5) : (isR ? 8.2 : 7.6))) * (opts.size || 1);
@@ -416,7 +464,10 @@
          (단마다 첫 음표 자리가 달라지면 눈으로 따라가기 어렵다) */
       left = (big || first) ? leftTime : Math.max(13, 1.1 * s);
     } else {
-      left = first ? (timeX + 0.95 * s) : (tx + clefW + 0.6 * s);
+      /* 첫 단에 박자표가 서면 그 숫자(잉크보다 넓은 글자 상자)와 첫 음표가 닿지 않도록
+         첫 음표 자리를 조금 더 들인다 — 예전 0.95 s 로는 숫자가 커진 뒤(2026-12-11j)
+         첫 음표 머리 상자와 0.8단위 겹쳤다. */
+      left = first ? (timeX + 1.15 * s) : (tx + clefW + 0.6 * s);
     }
     var mw = (right - left) / nMeas;
     var padT = 5, padB = wide ? 5 : (big ? 7 : 9);
@@ -500,14 +551,17 @@
       var ty = (bottom + 0.4 * s + 8) - 40.77 * clefK;
       body += '<g class="sf-clef" transform="translate(' + tx.toFixed(1) + ',' + ty.toFixed(1) + ') scale(' + clefK.toFixed(4) + ')"><path d="' + CLEF + '"/></g>';
       if (first) {
-        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (top + 2 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
-        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (top + 4 * s + 0.6) + '" font-size="' + (1.85 * s) + '">4</text>';
+        /* 위 숫자 잉크 가운데 = 4번째 줄(맨 윗줄과 가운데 줄의 한가운데, top + 1 s),
+           아래 숫자 잉크 가운데 = 2번째 줄(가운데 줄과 맨 아랫줄의 한가운데, top + 3 s).
+           두 숫자의 경계가 정확히 가운데 줄(top + 2 s)에 온다(2026-12-11j). */
+        body += timeSig(timeX, top + 1 * s, top + 3 * s, s, ts[0], ts[1]);
       }
     } else {
       body += '<line class="sf-line" x1="8" y1="' + yline + '" x2="' + right + '" y2="' + yline + '"/>';
       if (first) {
-        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (yline - 0.5 * s).toFixed(1) + '" font-size="' + (1.7 * s) + '">4</text>';
-        body += '<text class="sf-time" x="' + timeX.toFixed(1) + '" y="' + (yline + 2.0 * s).toFixed(1) + '" font-size="' + (1.7 * s) + '">4</text>';
+        /* 단선 리듬보 — 그은 줄이 오선의 가운데 줄과 같은 자리이므로, 두 숫자가
+           줄 위아래로 똑같이(−1 s·+1 s) 걸쳐 줄을 가운데 두고 대칭이 된다(2026-12-11j). */
+        body += timeSig(timeX, yline - 1 * s, yline + 1 * s, s, ts[0], ts[1]);
       }
     }
 

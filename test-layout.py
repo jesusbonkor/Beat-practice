@@ -10,7 +10,9 @@
 - 21과 전체(181화면·774시스템) 악보 조판 검사
   (a) 단선 리듬보의 마디줄·겹세로줄이 그은 줄(lineY) 가운데에 걸치는지
   (b) 마디줄·겹세로줄이 음표머리·기둥·점·갈고리·쉼표·덧줄과 하나도 겹치지 않는지
-  (c) 4/4·오른괄호(clef)가 음표와 겹치지 않는지
+  (c) 4/4·오른괄호(clef)가 음표와 겹치지 않는지, 박자표 숫자의 잉크가 제 줄에 앉는지
+      (위 숫자 잉크 가운데 = 4번째 줄, 아래 숫자 잉크 가운데 = 2번째 줄, 경계 = 가운데 줄,
+       단선 리듬보는 그은 줄을 가운데 두고 위아래 대칭 — 2026-12-11j 목사님 지시)
   (d) 기둥·갈고리·빔이 글자와 겹치지 않는지
   (e) 기둥·갈고리·빔·글자가 악보 밖으로 나가지 않는지
   (f) 오선 음표 머리가 한 칸(0.98 s) 안에 들어가 줄을 덮지 않는지
@@ -65,7 +67,7 @@ ZOOM = """(z) => {
 ENGRAVE = r"""
 () => {
   const pages = window.__rb.pages;
-  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [], flag: [], beamGap: [], stemDir: [] };
+  const bad = { centre: [], span: [], overlap: [], mark: [], inkText: [], clip: [], head: [], headBar: [], headText: [], dot: [], dotOverlap: [], dotLine: [], flag: [], beamGap: [], stemDir: [], ts: [] };
   const TOL = 0.05;
   const sw = el => {
     const cs = getComputedStyle(el);
@@ -139,6 +141,41 @@ ENGRAVE = r"""
         }
       });
       const glyphs = [...svg.querySelectorAll('g.beat ellipse, g.beat line, g.beat circle, g.beat path, g.beat rect:not(.band), line.beam, path.breath')];
+      /* (k) 박자표 숫자의 잉크 자리 — 글자 상자(getBoundingClientRect)는 글꼴의 위아래
+         여백까지 포함해 실제 잉크와 다르므로, 지금 글꼴에서 그 숫자의 잉크가 기준선
+         위·아래로 뻗은 길이를 캔버스로 재어 잉크의 가운데를 구해 줄과 맞춰 본다. */
+      const tsEls = [...svg.querySelectorAll('.sf-time')];
+      if (tsEls.length === 2) {
+        const cvx = document.createElement('canvas').getContext('2d');
+        const ysL = lines.map(l => +l.getAttribute('y1')).sort((a, b) => a - b);
+        const sTs = parseFloat(svg.dataset.s || 0) || 8.2;
+        const inkOf = t => {
+          const fs = +t.getAttribute('font-size');
+          cvx.font = '800 100px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
+          const m = cvx.measureText(t.textContent);
+          /* 잉크가 기준선 아래로 안 내려오는 숫자(4·7 등)는 descent 가 0 이다 —
+             0 을 대략값으로 바꾸지 않도록 null 만 대비한다. */
+          const a = (m.actualBoundingBoxAscent == null ? 72 : m.actualBoundingBoxAscent) / 100;
+          const d = (m.actualBoundingBoxDescent == null ? 2 : m.actualBoundingBoxDescent) / 100;
+          const y = +t.getAttribute('y');
+          return { top: y - a * fs, bot: y + d * fs, c: y - (a - d) / 2 * fs };
+        };
+        const iu = inkOf(tsEls[0]), id = inkOf(tsEls[1]);
+        const tol = 0.12 * sTs;
+        if (ysL.length === 5) {                      /* 오선 — 위 숫자는 5~3번째 줄, 아래는 3~1번째 줄 */
+          if (Math.abs(iu.c - ysL[1]) > tol) bad.ts.push([tag, '위 숫자 중심', +(iu.c - ysL[1]).toFixed(2), ysL[1]]);
+          if (Math.abs(id.c - ysL[3]) > tol) bad.ts.push([tag, '아래 숫자 중심', +(id.c - ysL[3]).toFixed(2), ysL[3]]);
+          if (iu.top < ysL[0] - 0.02) bad.ts.push([tag, '위 숫자가 5선 위로', +iu.top.toFixed(2), ysL[0]]);
+          if (id.bot > ysL[4] + 0.02) bad.ts.push([tag, '아래 숫자가 1선 아래로', +id.bot.toFixed(2), ysL[4]]);
+          if (iu.bot > ysL[2] + 0.02) bad.ts.push([tag, '위 숫자가 가운데 줄 아래로', +iu.bot.toFixed(2), ysL[2]]);
+          if (id.top < ysL[2] - 0.02) bad.ts.push([tag, '아래 숫자가 가운데 줄 위로', +id.top.toFixed(2), ysL[2]]);
+        } else if (ysL.length === 1) {                /* 단선 리듬보 — 그은 줄을 가운데 두고 위아래 대칭 */
+          const up = ysL[0] - iu.c, dn = id.c - ysL[0];
+          if (Math.abs(up - dn) > tol) bad.ts.push([tag, '위아래 대칭 아님', +up.toFixed(2), +dn.toFixed(2)]);
+          if (iu.bot > ysL[0] + 0.02) bad.ts.push([tag, '위 숫자가 줄을 넘어옴', +iu.bot.toFixed(2), ysL[0]]);
+          if (id.top < ysL[0] - 0.02) bad.ts.push([tag, '아래 숫자가 줄을 넘어옴', +id.top.toFixed(2), ysL[0]]);
+        }
+      }
       /* 점과 겹치는지 볼 때는 머리를 정확한 타원 상자로 잰다 — 회전(-20°)된 타원은
          getBoundingClientRect 가 실제보다 20% 가까이 큰 상자를 돌려주어,
          붙지도 않은 점을 ‘겹침’으로 잘못 잡는다(2026-12-11). */
@@ -319,7 +356,8 @@ ENGRAVE = r"""
            inkText: cut(bad.inkText), clip: cut(bad.clip), head: cut(bad.head),
            headBar: cut(bad.headBar), headText: cut(bad.headText),
            dot: cut(bad.dot), dotOverlap: cut(bad.dotOverlap), dotLine: cut(bad.dotLine),
-           flag: cut(bad.flag), beamGap: cut(bad.beamGap), stemDir: cut(bad.stemDir) };
+           flag: cut(bad.flag), beamGap: cut(bad.beamGap), stemDir: cut(bad.stemDir),
+           ts: cut(bad.ts) };
 }
 """
 
@@ -794,6 +832,9 @@ with sync_playwright() as p:
     check('마디줄·음표 겹침 없음', no == 0, '겹침 %d %s' % (no, o[:2]))
     nm, m = eng['mark']
     check('4/4·오른괄호 여백', nm == 0, '겹침 %d %s' % (nm, m[:2]))
+    nts, tsb = eng['ts']
+    check('박자표 숫자 잉크 자리(4번째 줄·2번째 줄·가운데 줄)', nts == 0,
+          '어긋남 %d %s' % (nts, tsb[:3]))
     ni, it = eng['inkText']
     check('기둥·갈고리·빔과 글자 겹침 없음', ni == 0, '겹침 %d %s' % (ni, it[:2]))
     nsd, sd = eng['stemDir']
