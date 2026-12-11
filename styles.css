@@ -121,19 +121,19 @@ ol,ul{padding:0;list-style:none}
 
 .stage-area{flex:1 1 auto;min-height:0;display:flex;padding-bottom:4px}
 .card{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px;background:var(--card);border-radius:var(--r);padding:8.8px 9.6px 9.6px;box-shadow:var(--shadow);border:1.5px solid #eaf3ff;overflow:hidden}
-/* 카드 머리 — 배지·빠르기 줄과 부제를 따로 놓는다.
-   부제를 배지와 한 줄에 몰아넣으면 좁은 화면에서 한 글자씩 세로로 꺾인다(2026-12-11 지적). */
+/* 카드 머리 — 배지·연습 번호·제목·빠르기를 한 줄에 모으고, 넘칠 때만 제목이 아랫줄로 내려간다.
+   (배지와 번호를 따로 두 줄로 쌓으면 머리가 두 배로 높아져 악보 자리를 먹었다 — 2026-12-11 지적) */
 .card-head{display:block;min-width:0}
-.ch-row{display:flex;align-items:center;gap:4.8px;min-width:0}
+.ch-row{display:flex;flex-wrap:wrap;align-items:center;gap:4.8px;min-width:0}
 .stage-badge{flex:0 0 auto;padding:0.8px 7.2px;border-radius:999px;background:var(--cobalt-l);color:var(--cobalt-d);font-size:10.9px;font-weight:900}
 .stage-badge.res{background:#fff1dd;color:var(--orange-t)}
-.ex-no{display:block;margin:0;font-size:11.5px;font-weight:800;color:var(--muted);line-height:1.2;word-break:keep-all;overflow-wrap:break-word;min-width:0}
+.ex-no{display:block;flex:0 1 auto;margin:0;font-size:11.5px;font-weight:800;color:var(--muted);line-height:1.2;word-break:keep-all;overflow-wrap:break-word;min-width:0}
 .tempo{flex:0 0 auto;margin-left:auto;font-size:10.9px;font-weight:900;color:var(--cobalt)}
 .mascot{flex:0 0 auto;width:22.4px;height:26.4px;display:block;transform-origin:50% 92%}
 .mascot svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 0 rgba(22,64,127,.18))}
 .mascot.bop{animation:bop .22s ease-out}
 @keyframes bop{0%{transform:translateY(0) scale(1) rotate(0)}45%{transform:translateY(-3px) scale(1.08) rotate(-6deg)}100%{transform:translateY(0) scale(1) rotate(0)}}
-.ex-title{font-size:16.8px;font-weight:900;color:var(--ink);line-height:1.15;margin-top:0.8px;word-break:keep-all}
+.ex-title{flex:1 1 auto;min-width:0;font-size:16.8px;font-weight:900;color:var(--ink);line-height:1.15;margin-top:0;word-break:keep-all}
 .ex-guide{font-size:12px;color:var(--ink2);line-height:1.3;margin-top:1.6px;word-break:keep-all}
 
 .checks{display:flex;gap:4px;flex:0 0 auto;flex-wrap:wrap;min-width:0}
@@ -387,7 +387,7 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
     padding:3px 4px;gap:3px 5px;border-radius:8px;
   }
   .card-head{grid-area:head;display:flex;flex-direction:row;align-items:center;gap:5px;min-width:0;overflow:hidden}
-  .card-head .ch-row{flex:0 0 auto;min-width:0;gap:4px}
+  .card-head .ch-row{flex:1 1 auto;min-width:0;gap:4px;flex-wrap:nowrap}
   .card-head .tempo{margin-left:0}
   .card-head .ex-no{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mascot{display:none}
@@ -517,20 +517,21 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
     overflow:hidden;text-overflow:clip;line-height:1.05}
   .stages .st-full{display:none}
   .stages .st-short{display:inline}
-  /* 카드 머리도 한 줄이라도 더 악보에 — 제목·부제를 한 단계 더 작게(2026-12-11 목사님 지시
-     "제목은 더 작은 글씨로 해") */
+  /* 카드 머리도 한 줄이라도 더 악보에 — 배지·연습 번호·제목을 한 줄에 모으고
+     제목은 덜 굵고(600) 작게(10.5px) (2026-12-11 목사님 지시
+     "아직도 제목이 너무 굵어, 너무 크고" · "2단계 · 연습 2-1을 한 줄에") */
   .card-head{margin:0}
-  .ch-row{gap:2px}
-  .stage-badge{font-size:8.6px;padding:0.2px 4px}
-  .ex-no{font-size:9.2px;line-height:1.05}
-  .ex-title{font-size:11.8px;line-height:1.05;margin-top:0}
+  .ch-row{gap:2.5px;flex-wrap:wrap}
+  .stage-badge{font-size:8.6px;font-weight:700;padding:0 4px;line-height:1.3}
+  .ex-no{flex:0 1 auto;font-size:9px;font-weight:600;line-height:1.2;letter-spacing:-0.02em}
+  .ex-title{flex:1 1 auto;font-size:10.5px;font-weight:600;line-height:1.15;margin-top:0;letter-spacing:-0.02em}
   .ex-guide{font-size:9.4px;line-height:1.1;margin-top:0.5px}
   .ex-guide:empty{display:none}
-  .tempo{font-size:8.8px}
+  .tempo{font-size:8.8px;font-weight:700}
   .mascot{width:14px;height:17px}
   /* .tight/.tighter 가 붙어도 제목·부제는 더 커지지 않게 (2026-12-11 목사님: "제목이 너무 크다") */
-  .practice.tight .ex-title,.practice.tighter .ex-title{font-size:11.8px;line-height:1.05}
-  .practice.tight .ex-no,.practice.tighter .ex-no{font-size:9.2px}
+  .practice.tight .ex-title,.practice.tighter .ex-title{font-size:10.5px;font-weight:600;line-height:1.15}
+  .practice.tight .ex-no,.practice.tighter .ex-no{font-size:9px}
   /* 상태 줄 — 한 줄로. 두 줄로 접히면 글자가 커졌을 때 아랫줄이 잘려 보인다.
      안쪽(#statusTxt)도 폭을 넘지 않게 잘라 카드 밖으로 삐져나가지 않게 한다. */
   .status{height:1.35em;max-height:1.35em;line-height:1.35;font-size:10px;white-space:nowrap;
@@ -541,26 +542,26 @@ ol.rule-list li::before{content:counter(rl);position:absolute;left:0;top:0.3px;w
   .lamps i{width:14px;height:14px;font-size:8px}
   .ex-tip{padding:1.5px 5px;font-size:10px;max-height:2.6em}
 
-  /* 조작 단추 — 듣기·반복 / 60|72·메트로놈 을 2×2 로 똑같은 크기로
-     (2026-12-11 목사님: "버튼이 너무 크다. 버튼들 크기가 서로 다르다") */
+  /* 조작 단추 — 듣기·반복 / 60|72·메트로놈 을 2×2 로 똑같은 크기로,
+     높이 21px·글자 10.8px·굵기 600 으로 더 납작하게
+     (2026-12-11 목사님: "아래 버튼, 4개짜리 아래 버튼, 더 작게 해") */
   .controls{display:grid;grid-template-columns:1fr 1fr;gap:2px}
-  .play-btn{min-height:0;height:24px;font-size:10.6px;border-radius:8px;gap:3px;
-    box-shadow:0 2px 0 var(--cobalt-d),0 3px 7px rgba(31,95,216,.18)}
+  .play-btn{min-height:0;height:21px;font-size:10.8px;font-weight:600;border-radius:7px;gap:2px;
+    box-shadow:0 2px 0 var(--cobalt-d),0 3px 7px rgba(31,95,216,.16)}
   .play-btn .pb-txt{white-space:nowrap;line-height:1}
-  /* 반복 단추 — 아이콘과 이름을 한 줄에 두어 높이를 24px 로 못박는다
-     (두 줄로 쌓으면 ‘글자 크게’에서 37px 까지 부풀어 악보를 잡아먹었다) */
-  .rep-btn{width:auto;min-width:0;height:24px;min-height:0;border-radius:8px;font-size:10.6px;
-    flex-direction:row;gap:2px;padding:0 4px;overflow:hidden}
-  .rep-btn .ri{font-size:11px;line-height:1}
-  .rep-btn .rl{font-size:10.6px;line-height:1}
+  /* 반복 단추 — 아이콘과 이름을 한 줄에 두어 높이를 21px 로 못박는다 */
+  .rep-btn{width:auto;min-width:0;height:21px;min-height:0;border-radius:7px;font-size:10.8px;font-weight:600;
+    flex-direction:row;gap:2px;padding:0 3px;overflow:hidden}
+  .rep-btn .ri{font-size:10.5px;line-height:1}
+  .rep-btn .rl{font-size:10.8px;line-height:1}
   /* .play-row/.ctrl-row 를 풀어 네 단추가 같은 격자에 서게 한다 */
   .play-row,.ctrl-row{display:contents}
-  .seg{display:flex;border-radius:8px;min-width:0;height:24px;overflow:hidden}
-  .seg button{flex:1 1 0;min-width:0;min-height:0;height:22px;padding:0 4px;font-size:10.2px;white-space:nowrap}
-  .toggle{min-height:0;height:24px;border-radius:8px;font-size:10px;min-width:0;flex:1 1 auto;padding:0 4px;white-space:nowrap;overflow:hidden}
-  .tg-box{width:11px;height:11px;border-radius:3px;font-size:7.4px}
+  .seg{display:flex;border-radius:7px;min-width:0;height:21px;overflow:hidden}
+  .seg button{flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0 3px;font-size:10.5px;font-weight:600;white-space:nowrap}
+  .toggle{min-height:0;height:21px;border-radius:7px;font-size:10.5px;font-weight:600;min-width:0;flex:1 1 auto;padding:0 3px;white-space:nowrap;overflow:hidden}
+  .tg-box{width:10px;height:10px;border-radius:3px;font-size:7px}
 
-  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:24px;font-size:10.6px}
+  .practice.tight .play-btn,.practice.tighter .play-btn{min-height:0;height:21px;font-size:10.8px}
   .pager{padding-top:1px}
   .pg-btn{min-height:0;height:22px;font-size:9.8px;padding:0 8px}
   .practice.tighter .pg-btn{min-height:0;height:21px}

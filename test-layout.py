@@ -17,6 +17,8 @@
   (g) 단선 리듬보 음표 머리가 오선 머리보다 확실히 크고(1.15 s 이상),
       마디줄·글자와 겹치지 않는지
   (h) 점(점음표·점쉼표)이 한눈에 보이는 크기이고 줄·머리·기둥과 겹치지 않는지
+      — 회전한 타원 머리는 getBoundingClientRect 가 실제보다 20% 큰 상자를 주므로
+        점과의 거리는 타원 식으로 정확히 잰다(2026-12-11g)
   (i) 8분·16분·셋잇단 8분값 음표마다 갈고리(꼬리)가 있거나 빔에 묶여 있는지
       — 점4분음표 뒤의 8분음표가 4분음표처럼 보이던 실수를 막는 검사
   (j) 빔이 묶인 음표의 기둥 끝에 정확히 닿는지(빔이 뜨거나 기둥이 모자라지 않는지)
@@ -137,6 +139,31 @@ ENGRAVE = r"""
         }
       });
       const glyphs = [...svg.querySelectorAll('g.beat ellipse, g.beat line, g.beat circle, g.beat path, g.beat rect:not(.band), line.beam, path.breath')];
+      /* 점과 겹치는지 볼 때는 머리를 정확한 타원 상자로 잰다 — 회전(-20°)된 타원은
+         getBoundingClientRect 가 실제보다 20% 가까이 큰 상자를 돌려주어,
+         붙지도 않은 점을 ‘겹침’으로 잘못 잡는다(2026-12-11). */
+      const exactBox = el => {
+        const tag = el.tagName.toLowerCase();
+        const cls = el.getAttribute('class') || '';
+        if (tag !== 'ellipse' && cls !== 'nhh') return box(el);
+        const tf = el.transform.baseVal.consolidate();
+        let th = tf ? Math.atan2(tf.matrix.b, tf.matrix.a) : 0;
+        let cx, cy, rx, ry;
+        if (tag === 'ellipse') {
+          cx = +el.getAttribute('cx'); cy = +el.getAttribute('cy');
+          rx = +el.getAttribute('rx'); ry = +el.getAttribute('ry');
+        } else {
+          const bb = el.getBBox();
+          rx = bb.width / 2; ry = bb.height / 2;
+          cx = (tf ? tf.matrix.e : 0) + (bb.x + rx) * Math.cos(th) - (bb.y + ry) * Math.sin(th);
+          cy = (tf ? tf.matrix.f : 0) + (bb.x + rx) * Math.sin(th) + (bb.y + ry) * Math.cos(th);
+          th = 0;                       /* 이미 회전해 옮긴 자리 — 상자는 축에 나란한 타원 */
+        }
+        const c = Math.cos(th), sn = Math.sin(th);
+        const w = 2 * Math.sqrt(rx * rx * c * c + ry * ry * sn * sn);
+        const h = 2 * Math.sqrt(rx * rx * sn * sn + ry * ry * c * c);
+        return { x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 };
+      };
       const hit = (a, b) => {
         const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
         const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
@@ -198,7 +225,7 @@ ENGRAVE = r"""
         if (rr < (rhythm ? 0.28 : 0.21) * spD) bad.dot.push([tag, 'small', +(rr / spD).toFixed(3)]);
         glyphs.forEach(g => {
           if (g === d) return;
-          const h = hit(db, box(g));
+          const h = hit(db, exactBox(g));
           if (h) bad.dotOverlap.push([tag, g.tagName.toLowerCase() + '.' + (g.getAttribute('class') || ''),
             +h[0].toFixed(1), +h[1].toFixed(1)]);
         });
@@ -870,13 +897,18 @@ with sync_playwright() as p:
           /* 마지막 겹세로줄 — 얇은 줄에서 두꺼운 줄까지의 자리만큼은 원래 빈 자리다 */
           const nx = bars.find(b => b.x > b1.x + 0.5);
           if (nx && nx.cls.indexOf('thick') >= 0 && nx.x - b1.x < 10) allow += nx.x - b1.x;
-          if (got > allow + 5.0) bad.edge.push([tag, 'm' + mStart, 'right', +got.toFixed(1), +allow.toFixed(1)]);
+          /* 마지막 음표 잉크에서 마디줄까지의 빈 자리 — 음표 크기(s)가 커지면 같은 ‘0.3칸’의
+             빈 자리도 절대값으로는 커진다. 여유를 반 칸이 아니라 ‘반 칸의 0.35배’로 두어
+             눈에 띄는 큰 빈 자리만 잡는다(2026-12-11 s 가 2~3배 커지며 절대값 5 가 너무 엄해졌다). */
+          if (got > allow + Math.max(5.0, 0.35 * (+svg.dataset.s || 8))) bad.edge.push([tag, 'm' + mStart, 'right', +got.toFixed(1), +allow.toFixed(1),
+            'mw', +mwEst.toFixed(1), 'bar', +b1.x.toFixed(1), 'ink', +last2.r.toFixed(1), 'x', +last2.x.toFixed(1), 'd', last2.d,
+            's', +svg.dataset.s, 'vb', +vb.width]);
         }
         if (b0 && mwEst && mStart > 0) {
           const f0 = m[0];
           const got = f0.l - b0.x;
           const allow = ((f0.t + f0.d / 2) / 4) * mwEst + mwEst * 0.06 - (f0.x - f0.l);
-          if (got > allow + 5.0) bad.edge.push([tag, 'm' + mStart, 'left', +got.toFixed(1), +allow.toFixed(1)]);
+          if (got > allow + Math.max(5.0, 0.35 * (+svg.dataset.s || 8))) bad.edge.push([tag, 'm' + mStart, 'left', +got.toFixed(1), +allow.toFixed(1)]);
         }
         /* 마디 첫 음표 — 왼쪽 마디줄과의 사이도 머리 기준으로 본다 */
         mStart++;

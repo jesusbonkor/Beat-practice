@@ -18,8 +18,10 @@
   var LET = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 
   /* 마디줄·음표 사이 최소 여백 (SVG 단위) */
-  var BAR_GAP = 5;        /* 마디줄 중심 → 악보 잉크 */
-  var NOTE_GAP = 3;       /* 음표와 음표 사이 잉크 여백 */
+  var BAR_GAP = 4;        /* 마디줄 중심 → 악보 잉크 */
+  var NOTE_GAP = 2.6;     /* 음표와 음표 사이 잉크 여백 */
+  var NOTE_PAD = 0.4;     /* 음표 잉크 옆에 두는 여유 (자리 계산용) */
+  var MIN_INK_GAP = 1.0;  /* 자리가 모자라 눌러 넣을 때 지켜야 하는 최소 잉크 사이 (이보다 좁으면 잉크가 닿는다) */
 
   /* 기둥 길이 (음표 크기 s 의 배수) — 3.4 의 120% = 4.08.
      갈고리·빔도 같은 값을 기둥 끝으로 쓴다. */
@@ -256,17 +258,24 @@
      빔에 묶인 음표에는 갈고리를 달지 않는다(빔 판정은 system 안에서 한다). */
   var FLAG_K = { x: 1.15, y: 0.95 };        /* 가로·세로 배율 (s/250 기준) */
   var FLAG_U = 250;                         /* SMuFL 오선 한 칸 */
-  var FLAG_RX = 264;                        /* 갈고리가 오른쪽으로 뻗는 최대치(글리프 단위) */
+  var FLAG_RX = 264;                        /* 위 갈고리가 오른쪽으로 뻗는 최대치(글리프 단위) */
+  var FLAG_RX_DN = 306;                     /* 아래 갈고리(flag8thDown)가 기둥에서 오른쪽으로 뻗는 최대치 */
   var FLAG_EDGE_PAD = 6;                    /* 마디 끝 갈고리와 마디줄 사이 여백(SVG 단위) */
   var G_FLAG8_UP = 'M238 -790C238 -790 264 -695 264 -617C264 -492 212 -374 149 -274C98 -195 56 -109 40 -13C37 3 29 9 19 9C8 9 0 6 0 -6V-245C66 -257 161 -393 197 -478C212 -512 221 -569 221 -628C221 -673 214 -720 197 -765C195 -771 194 -776 194 -780C194 -796 204 -805 210 -809C211 -810 213 -810 215 -810C222 -810 234 -804 238 -790Z';
   var G_FLAG8_DN = 'M240 760C254 718 261 668 261 623C261 564 236 480 221 446C184 362 134 281 0 236V1C0 -9 8 -14 16 -14C25 -14 38 -8 40 8C57 103 131 190 182 269C245 368 306 487 306 612C306 690 286 761 278 793C275 804 269 808 262 808C250 808 237 796 237 777C237 772 238 766 240 760Z';
   var FLAG_16_STEP = 1.0;                  /* 16분 둘째 갈고리 — 첫 갈고리에서 한 칸 안쪽(머리 쪽) */
   var FLAG_16_SCALE = 0.85;                /* 둘째 갈고리는 조금 작게 — 머리에 닿지 않게 */
 
-  /* 갈고리가 오른쪽으로 뻗는 폭 — 음표 자리(중심)에서 오른쪽 끝까지 */
-  function flagRight(s, type) {
+  /* 갈고리가 오른쪽으로 뻗는 폭 — 음표 자리(중심)에서 오른쪽 끝까지.
+     위 기둥(flag8thUp)은 기둥 오른쪽에서 264, 아래 기둥(flag8thDown)은 기둥 왼쪽에서 306
+     만큼 뻗는다. 기둥이 머리 왼쪽에 붙는 아래 기둥은 그만큼 오른쪽으로 덜 나오므로,
+     아래로 선 음표(가운데 줄 이상)의 오른쪽 자리를 위 기둥과 같이 잡으면
+     마디 끝에 쓸데없이 넓은 빈 자리가 생긴다(2026-12-11). */
+  function flagRight(s, type, up) {
     var G = geomOfType(type);
-    return headHalf(s, G).w - STEM_HW + FLAG_RX * FLAG_K.x * s / FLAG_U;
+    var stemOff = headHalf(s, G).w - STEM_HW;
+    var rx = up ? FLAG_RX : FLAG_RX_DN;
+    return (up ? stemOff : -stemOff) + rx * FLAG_K.x * s / FLAG_U;
   }
 
   function flags(x, y, up, s, count) {
@@ -340,33 +349,35 @@
       '" height="' + h.toFixed(1) + '" rx="' + (rx || 7) + '"/>';
   }
 
-  /* 음표 하나가 차지하는 가로 폭 (중심에서 왼쪽/오른쪽) */
+  /* 음표 하나가 차지하는 가로 폭 (중심에서 왼쪽/오른쪽).
+     L·R 은 잉크에 여유(NOTE_PAD)를 더한 자리 폭, Li·Ri 는 여유를 뺀 순수 잉크 폭이다.
+     자리를 잡을 때는 L·R 을 쓰고, 자리가 모자라 눌러 넣을 때는 Li·Ri 로
+     "잉크가 실제로 닿는가"를 가린다 — 예전에는 여유까지 함께 줄여 잉크가 겹쳤다. */
   function glyphExtent(c, d, s, type) {
-    /* 머리 실제 반폭 + 여유 — 예전 1.25 s 는 머리(0.6 s)의 두 배가 넘어 마디마다
-       자리를 지나치게 많이 잡았다(그 탓에 악보를 크게 그릴 수 없었다).
-       다만 길이가 같은 음표들이 고르게 늘어서도록 모든 음표에 같은 값으로 준다 —
-       음표마다 다르면 어떤 음표는 벌어지고 어떤 음표는 붙어 보인다. */
-    var hw = 0.95 * s + 0.8;
+    /* 머리 실제 반폭 — 예전 0.95 s 는 오선 머리(0.61 s)에는 두 배 가까이 넉넉해
+       마디마다 자리를 지나치게 많이 잡았다(그 탓에 악보를 크게 그릴 수 없었다).
+       다만 길이가 같은 음표들이 고르게 늘어서도록 모든 음표에 같은 여유를 준다. */
+    var hw = headHalf(s, geomOfType(type)).w;
     var L = hw, R = hw;
     var nv = noteValue(d);
     var flagged = nv.flags > 0;
     var dotted = nv.dotted;
-    if (nv.whole) { L = R = 1.02 * s + 0.8; }   /* 온음표는 머리가 넓다 */
+    if (nv.whole) { L = R = 1.02 * s; }        /* 온음표는 머리가 넓다 */
     if (c.rest) {
       var rs = type === 'staff';
-      if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, restDotRight(0.75 * s, s, rs) + 0.5); }   /* 가로 쉼표 · 키운 점 */
-      else if (d >= 1.4) { R = Math.max(R, restDotRight(0.54 * s, s, rs) + 0.5); }                         /* 점4분쉼표 */
+      if (d >= 1.6) { L = Math.max(L, 0.85 * s); R = Math.max(R, restDotRight(0.75 * s, s, rs)); }   /* 가로 쉼표 · 키운 점 */
+      else if (d >= 1.4) { R = Math.max(R, restDotRight(0.54 * s, s, rs)); }                          /* 점4분쉼표 */
       else if (d >= 0.9) { L = Math.max(L, 0.6 * s); R = Math.max(R, 0.6 * s); }  /* 4분쉼표 */
       else if (d >= 0.3) { L = Math.max(L, 0.55 * s); R = Math.max(R, 0.55 * s); } /* 8분쉼표 */
       else { L = Math.max(L, 0.7 * s); R = Math.max(R, 0.75 * s); }              /* 16분쉼표 */
     } else {
-      if (flagged) R = Math.max(R, flagRight(s, type));  /* 갈고리 */
-      if (dotted) R = Math.max(R, dotRight(s, type) + 0.5);   /* 키운 점 */
+      if (flagged) R = Math.max(R, flagRight(s, type, type === 'staff' ? (c.step < 4) : true));  /* 갈고리 */
+      if (dotted) R = Math.max(R, dotRight(s, type));    /* 키운 점 */
       if (type === 'staff' && (c.step <= -2 || c.step >= 8)) {
-        L = Math.max(L, 0.87 * s + 0.8); R = Math.max(R, 0.87 * s + 0.8);   /* 덧줄 — 줄 길이만큼 */
+        L = Math.max(L, 0.87 * s); R = Math.max(R, 0.87 * s);   /* 덧줄 — 줄 길이만큼 */
       }
     }
-    return { L: L, R: R };
+    return { L: L + NOTE_PAD, R: R + NOTE_PAD, Li: L, Ri: R };
   }
 
   /* ── 한 시스템 그리기 ── */
@@ -381,30 +392,30 @@
     var big = !!opts.big;
     var vbW = opts.vbW || (wide ? 520 : 360);
     var isR = type !== 'staff';
-    var s = (big ? (isR ? 13.6 : 12.6) : (wide ? (isR ? 13.5 : 12.5) : (isR ? 8.2 : 7.6))) * (opts.size || 1);
+    var s = (big ? (isR ? 16 : 15) : (wide ? (isR ? 13.5 : 12.5) : (isR ? 8.2 : 7.6))) * (opts.size || 1);
     var G = isR ? HEAD_R : HEAD_S;      /* 음표 머리 치수 — 단선은 더 크게 */
     var bw = Math.max(18, Math.round(headHalf(s, G).w * 2 + 0.7 * s));   /* 박자 칸 밝힘 폭 */
     var melody = opts.melody !== false && type === 'staff';
-    var right = vbW - 8;
+    var right = vbW - 5;
     /* 기둥 길이 — 가로 두 줄 배치에서는 조금 짧게 잡아 두 단이 다 들어가게 한다 */
     var stemLen = STEM_MUL * s * (wide ? 0.88 : 1);
     /* 음자리표·박자표 자리 — 음표 크기 s 에 맞춰 잡고, 그 뒤 첫 음표까지 넉넉한 여백을 둔다 */
     var clefK = (6.6 * s) / 40.77;
-    var clefW = 2.9 * s;
-    var tx = 7.5;
-    var timeX = tx + clefW + 0.55 * s;
+    var clefW = 2.75 * s;
+    var tx = 6;
+    var timeX = tx + clefW + 0.45 * s;
     var left;
     if (isR) {
-      timeX = wide ? 1.7 * s : (big ? Math.round(1.25 * s + 5) : 18);   /* 4/4 를 줄 왼쪽에 4 위아래로 */
-      var leftTime = wide ? Math.max(2.4 * s, timeX + 1.4 * s) : Math.max(30, timeX + 1.4 * s);
+      timeX = wide ? 1.7 * s : (big ? Math.round(1.15 * s + 3) : 18);   /* 4/4 를 줄 왼쪽에 4 위아래로 */
+      var leftTime = wide ? Math.max(2.4 * s, timeX + 1.4 * s) : Math.max(22, timeX + 1.05 * s);
       /* 세로 한 마디 단 — 첫 단에만 4/4 가 있어도 모든 단의 첫 마디줄을 같은 자리에 맞춘다
          (단마다 첫 음표 자리가 달라지면 눈으로 따라가기 어렵다) */
       left = (big || first) ? leftTime : Math.max(13, 1.1 * s);
     } else {
-      left = first ? (timeX + 0.9 * s + 1.0 * s) : (tx + clefW + 1.0 * s);
+      left = first ? (timeX + 0.95 * s) : (tx + clefW + 0.6 * s);
     }
     var mw = (right - left) / nMeas;
-    var padT = 6, padB = wide ? 5 : 9;
+    var padT = 5, padB = wide ? 5 : (big ? 7 : 9);
     var fsNMax = big ? Math.max(15, 1.12 * s) : (wide ? 1.35 * s : 16);    /* 박자 숫자 글자 크기 상한 */
     var fsLMax = big ? Math.max(16, 1.2 * s) : (wide ? 1.5 * s : 17);      /* 구음(계이름) 글자 크기 상한 */
     var top, bottom, yline, H, barTop, barBot, ny;
@@ -466,7 +477,7 @@
       top = Math.round(top * 10) / 10;
       bottom = top + 4 * s;
       yline = bottom;
-      ny = bottom + Math.max(0.95 * s, downEnd + 1.2 * fsNMax + 3);
+      ny = bottom + Math.max(0.95 * s, downEnd + 1.05 * fsNMax + 2);
       H = Math.round(ny + fsLMax * 1.45 + padB);
       barTop = top;
       barBot = bottom;
@@ -518,11 +529,12 @@
     /* ── 가로 자리 계산 ──
        마디마다 [왼쪽 벽 … 오른쪽 벽] 안에서
        음표 잉크(머리·점·갈고리·덧줄)가 마디줄에 닿지 않게 최소 간격을 지키며 배치한다. */
-    var tight = false;      /* 음표 사이 최소 간격으로도 자리가 모자라 빽빽하게 밀어 넣었는가 */
+    var hard = false;       /* 잉크가 실제로 닿을 만큼 눌렀는가(자리가 정말 모자람) */
+    var sq = 1;             /* 가장 심하게 눌린 비율 — 1 이면 여유 있게 들어감 */
     var gx = cells.map(function (c) {
       var d = Math.round(c.dur * 12) / 12;
       var e = glyphExtent(c, d, s, type);
-      return { c: c, d: d, m: c.m || 0, t: c.t, L: e.L, R: e.R, x: 0 };
+      return { c: c, d: d, m: c.m || 0, t: c.t, L: e.L, R: e.R, Li: e.Li, Ri: e.Ri, x: 0 };
     });
 
     for (var mi = 0; mi < nMeas; mi++) {
@@ -540,19 +552,24 @@
       var edgePad = (lastCell && !lastCell.c.rest && noteValue(lastCell.d).flags > 0) ? FLAG_EDGE_PAD : 0;
       var wallR = ((mi === nMeas - 1 && lastIsFinal) ? b1 - 7 : b1) - barPad - edgePad;
       var n = mine.length;
-      var gaps = [], gsum = 0;
+      var gaps = [], gsum = 0, mins = [];
       for (i = 1; i < n; i++) {
         var gp = mine[i - 1].R + mine[i].L + NOTE_GAP;
         gaps.push(gp);
         gsum += gp;
+        /* 이 짝이 눌러도 되는 한계 — 잉크끼리 닿지 않을 만큼(진짜 최소) */
+        mins.push(mine[i - 1].Ri + mine[i].Li + MIN_INK_GAP);
       }
       var span = (wallR - mine[n - 1].R) - (wallL + mine[0].L);
       var squeezed = false;
       if (gsum > span && gsum > 0) {
         var f = Math.max(0.2, span / gsum);
+        var fNeed = 0;
+        for (i = 0; i < mins.length; i++) fNeed = Math.max(fNeed, mins[i] / gaps[i]);
+        if (f < fNeed - 1e-6) hard = true;    /* 잉크가 닿을 만큼 눌렀다 */
+        if (f < sq) sq = f;
         for (i = 0; i < gaps.length; i++) gaps[i] *= f;
         squeezed = true;
-        tight = true;
       }
       /* 음표는 제 박 자리(그 음표·쉼표가 차지하는 길이)의 한가운데에 놓아
          마디 폭 전체에 박자 비율대로 고르게 퍼지게 한다 — 앞쪽에 몰리거나
@@ -562,6 +579,18 @@
         if (!(span4 > 0)) span4 = 0.25;
         return b0 + ((o.t + span4 / 2) / 4) * (b1 - b0);
       });
+      /* 마지막 음표가 마디줄에 걸려(덧줄·갈고리 때문에 잉크가 넓어) 혼자 앞으로 밀리면,
+         밀린 만큼을 모든 간격에서 똑같이 덜어 내, 마지막 한 칸만 좁아 보이지 않게 한다
+         (2026-12-11 — 마지막 간격만 17쯤 좁던 것). */
+      if (n > 1) {
+        var over = xs[n - 1] - (wallR - mine[n - 1].R);
+        if (over > 0.5) {
+          var room = Infinity;
+          for (i = 1; i < n; i++) room = Math.min(room, (xs[i] - xs[i - 1]) - gaps[i - 1]);
+          var drop = over / (n - 1);
+          if (drop <= Math.max(0, room) + 1e-6) for (i = 1; i < n; i++) xs[i] -= drop * i;
+        }
+      }
       xs[0] = Math.max(xs[0], wallL + mine[0].L);
       for (i = 1; i < n; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gaps[i - 1]);
       xs[n - 1] = Math.min(xs[n - 1], wallR - mine[n - 1].R);
@@ -817,9 +846,10 @@
 
     var svg = '<svg class="sys" data-s="' + (Math.round(s * 100) / 100) + '" viewBox="0 0 ' + vbW + ' ' + H + '" role="img" aria-label="악보">' +
       body + notes + beamSvg + tup + nums + lyric + '</svg>';
-    return { svg: svg, height: H, tight: tight,
+    return { svg: svg, height: H, tight: hard, sq: Math.round(sq * 1000) / 1000,
              dbg: { s: Math.round(s * 100) / 100, vbW: vbW, H: H, left: Math.round(left),
-                    mw: Math.round(mw), fsN: Math.round(fsNMax * 10) / 10, fsL: Math.round(fsLMax * 10) / 10 } };
+                    mw: Math.round(mw), fsN: Math.round(fsNMax * 10) / 10, fsL: Math.round(fsLMax * 10) / 10,
+                    top: Math.round(top), ny: Math.round(ny) } };
   }
 
   global.RBScore = { system: system, nameOf: nameOf, solfaOf: solfaOf, W: W };

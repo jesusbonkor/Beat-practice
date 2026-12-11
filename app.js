@@ -511,45 +511,62 @@
     /* ① 제 크기(base)로 그려 단 높이를 재고, ② 그 두 단이 슬롯을 꼭 채우는 viewBox 폭을 구한다.
        viewBox 를 좁게 잡으면 같은 폭 안에서 음표가 그만큼 커진다 — 폭은 칸을 다 쓰고,
        세로는 슬롯을 다 채우는 폭이 답이다. */
-    var trial = function (k, vw, clampMin, clampMax) {
+    var draw = function (k, w) {
+      var o = list.map(function (sys) { return make(sys, w, k); });
+      var hard = false, sq = 1, sMax = 0, hMaxK = 0;
+      o.forEach(function (x) {
+        if (x.tight) hard = true;
+        if (x.sq != null && x.sq < sq) sq = x.sq;
+        if (x.dbg.s > sMax) sMax = x.dbg.s;
+        if (x.height > hMaxK) hMaxK = x.height;
+      });
+      /* 화면에서 오선 한 칸이 몇 px 이 되는가 — preserveAspectRatio(meet) 로 줄어드는 비율 */
+      var sc = Math.min(availW > 0 ? availW / w : 1, (slotH > 0 && hMaxK > 0) ? slotH / hMaxK : 1e9);
+      return { out: o, vbW: w, hMax: hMaxK, tight: hard, pq: sq, px: sMax * sc };
+    };
+    var trial = function (k, clampMin, clampMax) {
       var d = list.map(function (sys) { return make(sys, base, k); });
       var hMaxK = 0;
       d.forEach(function (o) { hMaxK = Math.max(hMaxK, o.height || 0); });
-      var w = vw;
+      var w = base;
       if (availW > 80 && slotH > 30 && hMaxK > 0) {
         w = Math.round(hMaxK * availW / slotH);
-        /* 너무 좁히면 음표가 서로 부딪히므로 제 크기의 0.55배까지만, 너무 넓히면 음표가
-           우표만 해지므로 제 크기의 1.8배까지만. */
+        /* 너무 좁히면 음표가 서로 부딪히므로 제 크기의 0.4배까지만, 너무 넓혀 우표만 해지면
+           2.6배까지만. */
         w = Math.max(Math.round(base * clampMin), Math.min(w, Math.round(base * clampMax)));
       }
-      var o = list.map(function (sys) { return make(sys, w, k); });
-      var tight = false;
-      o.forEach(function (x) { if (x.tight) tight = true; });
-      return { out: o, vbW: w, hMax: hMaxK, tight: tight };
+      var r = draw(k, w);
+      r.hMax = hMaxK;
+      return r;
     };
-    var r = trial(1, base, 0.55, 1.8);
+    /* 잉크가 닿을 만큼 빽빽하면(하드 tight) 자리를 조금씩 넓혀 다시 그린다 */
+    var evalK = function (k) {
+      var r = trial(k, 0.4, 2.6), guard = 0;
+      while (r.tight && guard++ < 7) {
+        var w2 = Math.round(r.vbW * 1.07);
+        if (w2 > base * 2.9) return null;
+        r = draw(k, w2);
+      }
+      return r.tight ? null : r;
+    };
+    var r = trial(1, 0.55, 1.8);
     var vbW = r.vbW, out = r.out, hMax = r.hMax, kBest = 1;
     if (!wide) {
-      /* 세로 한 마디 단 — 마디에 음이 적어 자리가 남으면 그만큼 음표를 키운다.
-         (한 마디에 음이 많은 곡은 키우면 음표끼리 부딪히므로 제 크기로 둔다.)
-         음표가 칸을 넘치면 조금씩 줄여 들어오는 가장 큰 크기를 찾는다. */
-      if (r.tight) {
-        for (var kd = 0.92; kd >= 0.6; kd -= 0.08) {
-          var r2 = trial(kd, base, 0.45, 2.0);
-          vbW = r2.vbW; out = r2.out; hMax = r2.hMax; kBest = kd;
-          if (!r2.tight) break;
+      /* 세로 한 마디 단 — 오선 칸(s)과 음표 머리가 화면에서 가장 커지는 배율을 찾는다.
+         마디에 음이 적으면 그만큼 더 키우고, 음이 빽빽해 잉크가 닿기 시작하면 거기서 멈춘다.
+         예전에는 ‘조금이라도 눌리면 0.6배로 줄이고’ · ‘조금 넉넉하면 1.6배까지’ 라는 두 갈래뿐이라
+         한두 음표만 더 있는 마디가 반값으로 작아졌다(2026-12-11 목사님 사진 지적). */
+      var best = null;
+      var lo = 0.8, hi = 2.1, it, mid, rm;
+      if (evalK(lo)) {
+        for (it = 0; it < 7; it++) {
+          mid = (lo + hi) / 2;
+          rm = evalK(mid);
+          if (rm) { lo = mid; if (!best || rm.px > best.px) best = rm; } else hi = mid;
         }
-      } else {
-        /* 한 마디에 음이 적으면 들어오는 가장 큰 크기까지 키운다 — 음표가 서로 부딪히면
-           (tight) 거기서 멈추므로 안전하다. 2026-12-11 목사님 "악보가 여전히 작다" →
-           상한을 제 크기의 1.6배까지 열었다(예전 1.35배). */
-        for (var ku = 1.15; ku <= 1.6001; ku += 0.15) {
-          var kk = Math.min(ku, 1.6);
-          var r3 = trial(kk, base, 0.45, 2.0);
-          if (r3.tight) break;
-          vbW = r3.vbW; out = r3.out; hMax = r3.hMax; kBest = kk;
-        }
+        if (!best) best = evalK(lo);
       }
+      if (best) { vbW = best.vbW; out = best.out; hMax = best.hMax; kBest = Math.round(lo * 100) / 100; }
     }
     /* 좁게 잡아 음표 사이가 모자랐으면(빽빽한 곡) 조금씩 넓혀 다시 그린다 */
     for (var tries = 0; tries < 8 && out.some(function (o) { return o.tight; }); tries++) {
